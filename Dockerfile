@@ -1,0 +1,16 @@
+FROM python:3.12-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends git build-essential cmake zlib1g-dev libzstd-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY requirements.txt requirements-convert.txt ./
+RUN pip wheel --no-cache-dir -w /wheels -r requirements.txt -r requirements-convert.txt
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libzstd1 libstdc++6 zlib1g && rm -rf /var/lib/apt/lists/* && groupadd -g 10001 gs && useradd -u 10001 -g gs -m gs && mkdir /data && chown gs:gs /data
+COPY --from=builder /wheels /wheels
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt spz && rm -rf /wheels
+WORKDIR /app
+COPY server ./server
+ENV GS_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+USER gs
+EXPOSE 8000
+CMD ["python","-m","uvicorn","server.main:create_app","--factory","--host","0.0.0.0","--port","8000","--workers","1","--limit-concurrency","16","--no-proxy-headers"]

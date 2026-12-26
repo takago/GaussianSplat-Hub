@@ -1,0 +1,72 @@
+# GaussianSplat-Server v0.1.0
+
+SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.0のViewerと連携します．
+
+## すぐに試す（Docker Compose）
+
+LinuxでDocker EngineとComposeプラグインを用意してください．
+
+```bash
+bash tools/init-env.sh
+docker compose up -d --build
+docker compose logs -f server
+```
+
+ブラウザで `http://localhost:8000/` を開き，`.env` 内の `GS_API_KEY` を入力して接続します．モデルファイルを選び，SceneまたはObjectとして登録します．登録済みモデルの検索，ダウンロード，削除，任意のサムネイルとINRIAカメラJSONの保存ができます．`/docs` はSwagger UIです．
+
+初回ビルドにはパッケージ取得と公式SPZソースのコンパイルが必要です．Dockerのビルドは作成環境では未実行です．GPU不要です．
+
+停止は `docker compose down`．`docker compose down -v` は永続データを削除するため，通常は使用しないでください．データベース，配信ファイル，署名秘密鍵は同じ永続ボリュームに置かれます．バックアップはサーバ停止中にボリューム全体を取得してください．
+
+## Linuxで直接起動（推奨：開発・試験）
+
+Python 3.12または3.13を使用します．既存の `~/spz-reference-venv` がPython 3.12以降で，固定リビジョンのSPZを導入済みならその環境も利用できますが，専用venvを推奨します．
+
+```bash
+sudo apt install python3-venv libzstd1 git build-essential cmake zlib1g-dev libzstd-dev
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+# PLY/SPLAT変換に必要（SPZ/GLBの直接登録だけなら省略可）
+python -m pip install -r requirements-convert.txt
+make test
+bash tools/init-env.sh
+set -a; source .env; set +a
+make run
+```
+
+Web画面は `http://localhost:8000/`．ローカル実行時のデータは `data/` に保存されます．`GS_DATA_DIR` で変更できます．
+
+## LANからの接続と認証
+
+既定はlocalhost限定・全API認証必須・配信署名ONです．別端末への公開は `.env` の `GS_BIND` をLAN側のIPに変更し，ファイアウォールとTLSリバースプロキシを設定してください．本構成はTLS終端を含みません．平文HTTPでBearerキーをネットワークに流さないでください．公開読み取りを明示的に許可するには `GS_PUBLIC_READ=1`（登録・削除は常に認証必須）とします．
+
+| 設定 | 既定 | 意味 |
+|---|---|---|
+| GS_API_KEY | 初回生成 | 管理・アクセス用Bearerキー（24文字以上） |
+| GS_BIND | 127.0.0.1 | Dockerの公開インターフェース |
+| GS_PORT | 8000 | Dockerの公開ポート |
+| GS_SIGNING | 1 | 新規登録のJWS署名を有効化 |
+| GS_PUBLIC_READ | 0 | 1なら認証なしで一覧・取得可 |
+
+## 対応形式
+
+- SPZ：拡張なしv4，SH0〜4，最大2,097,152レコード，256 MiB以下．Viewerの表示はSH0．RUB格納，既存ViewerのRDF出力．旧SPZと拡張付きSPZは拒否し，黙って属性を除去しません．
+- GLB：自己完結型・非圧縮・float32・SH0の `KHR_gaussian_splatting` とノードTRS（LINEAR/STEP）の保守的サブセット．256 MiB以下，最大1,048,576 Gaussian，アニメーションを含め元のバイト列を維持します．一般GLB，外部バッファ，スキン，モーフ，圧縮GLB，高次SH GLBは未対応です．サーバの検証は全glTF仕様やViewer実行を保証するものではありません．
+- PLY：標準的なbinary little-endian，float32，頂点のみの3DGS PLY．SPLAT：32バイト形式．公式SPZエンコーダーでv4へ変換します．RDF世界座標を仮定し，変換により量子化誤差が生じます．原本はサーバには保存しないので手元で保管してください．アップロード上限256 MiBです．
+- カメラ：SceneのSPZ用INRIA `cameras.json` のみ．座標系は自動推定しません．モデルと同じ世界座標のカメラを登録してください．
+- サムネイル：任意のPNG/JPEGを512px以内のPNGへ変換．自動生成や3Dブラウザプレビューは未実装．
+
+## API
+
+全操作の概要は [docs/API.md](docs/API.md) を参照してください．登録結果と詳細取得のレスポンスは `{ "manifest": {...}, "signature": "<compact JWS>" }` です．署名無効時は `null` です．コンテンツ本体は変更せず，独自ファイル形式を追加しません．
+
+## 署名付き配信
+
+初回起動時にP-256鍵ペアを生成し，秘密鍵をデータディレクトリに0600で保存します．署名はJWS ES256，SHA-256はモデル・カメラ・サムネイルのバイト列を対象にします．署名用公開鍵は `/v1/signing-key` で確認できますが，信頼の起点は管理者から別経路で取得した鍵または指紋です．HTTPS証明書の検証無効化はAPIキーや通信の保護を損ないます．署名でTLSを置き換えることはできません．
+
+詳細は [docs/SECURITY.md](docs/SECURITY.md)．オフライン検証CLI `tools/verify-download.py` もあります．
+
+## 現状と今後
+
+Linuxでの直接起動とQuestからのモデル取得・表示をユーザ環境で確認しました．公式SPZ Pythonエンコーダーによる実変換試験は公開前に実行してください．Dockerは今回検証保留です．Viewer連携はDotNet v0.2.0に実装されています．詳細は[公開前チェック](docs/RELEASE-CHECK.md)を参照してください．Idol，GaussianArt，Reconstruction，非同期生成ジョブは次段階です．DotNet側の既存GaussianArtソースは移管完了まで維持します．

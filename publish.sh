@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Initial source release. No service/data mutation, no force push.
 set -Eeuo pipefail
+if [[ ${1:-help} != --check-origin ]]; then
+  echo "v0.2.0-dev1: publisher is disabled until the next release checklist" >&2
+  exit 1
+fi
 repo=takago/GaussianSplat-Server
 tag=v0.1.0
 state=test-logs/release-v0.1.0.state

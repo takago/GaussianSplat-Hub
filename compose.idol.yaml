@@ -1,0 +1,26 @@
+# Opt-in standalone worker, no ports, no server data volume or admin keys.
+# Run with: docker compose -f compose.idol.yaml run --rm idol-worker ...
+services:
+  idol-worker:
+    build:
+      context: .
+      dockerfile: generators/idol/Dockerfile
+      args:
+        TORCH_VERSION: ${GS_IDOL_TORCH_VERSION:-2.10.0}
+        TORCH_INDEX: ${GS_IDOL_TORCH_INDEX:-https://download.pytorch.org/whl/cu128}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - idol_cache:/cache
+      - ${GS_IDOL_WORK:-./idol-work}:/work
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    init: true
+volumes:
+  idol_cache:

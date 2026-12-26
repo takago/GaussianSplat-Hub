@@ -8,3 +8,6 @@ __pycache__
 *.sqlite3*
 tests
 docs
+
+.idol-venv
+idol-work

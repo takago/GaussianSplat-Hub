@@ -70,3 +70,7 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 ## 現状と今後
 
 Linuxでの直接起動とQuestからのモデル取得・表示をユーザ環境で確認しました．公式SPZ Pythonエンコーダーによる実変換試験は公開前に実行してください．Dockerは今回検証保留です．Viewer連携はDotNet v0.2.0に実装されています．詳細は[公開前チェック](docs/RELEASE-CHECK.md)を参照してください．Idol，GaussianArt，Reconstruction，非同期生成ジョブは次段階です．DotNet側の既存GaussianArtソースは移管完了まで維持します．
+
+## 開発版 v0.2.0-dev1：Idol単体生成
+
+既存のCPUサーバを変更せず，独立したGPU環境で画像からSPZ v4を生成するCLIを追加しました．Diffusers 0.43.0，固定したIdolコード・ウェイト，背景除去，直接SPZ変換，任意のPLY比較と測定に対応する開発候補です．生成したSPZは既存のWeb管理画面からObjectとして登録できます．非同期ジョブ・自動登録・生成UIは次段階です．GPU推論とDockerの実動作は未検証です．手順は [Idol dev1](docs/IDOL-DEV1.md) を参照してください．

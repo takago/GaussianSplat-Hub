@@ -31,3 +31,7 @@ For a native Linux development environment: Python 3.12–3.13, system libzstd, 
 - [Development plan and verification](docs/DEVELOPMENT.md)
 
 No GPU, generation workers, or arbitrary code execution in this version. Viewer networking is in the companion DotNet v0.2.0. Keep DotNet's GaussianArt sources intact until migration is validated. One process/worker only, backed by SQLite and a local data volume.
+
+## v0.2.0-dev1: standalone Idol generation
+
+An optional independent GPU CLI prepares a single image, uses pinned Idol snapshots with Diffusers 0.43.0, and exports validated SPZ v4 without intermediate PLY. Optional PLY parity and timing reports are included. Import generated output through the existing Object upload page. CPU API, database, signature and dependencies are unchanged; no job API or automatic registration yet. GPU inference and Docker remain unverified. See [Idol dev1](docs/IDOL-DEV1.md).

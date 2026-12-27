@@ -17,9 +17,9 @@ import httpx
 from fastapi import Depends, File, Form, HTTPException, UploadFile, Query
 from pydantic import BaseModel, Field
 from PIL import Image
-from .formats import inspect_spz, inspect_camera, FormatError
-from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, MODELS, MOCKS,
-                                 PHASES, TERMINAL, parameters, validate_image)
+from .formats import inspect_spz, inspect_glb, inspect_camera, FormatError
+from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, CATALOG_MODELS as MODELS, MOCKS,
+                                 PHASES, TERMINAL, parameters, validate_image, model_info, text_parameters, MAX_ART_RESULT)
 from .generator_client import GeneratorClient, ProtocolError, validate_origin, validate_key
 
 LOG=logging.getLogger('gs-dispatch')
@@ -92,15 +92,17 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             with closing(connect()) as c:
                 content=c.execute('SELECT kind FROM contents WHERE id=?',(r['id'],)).fetchone()
             result={'id':r['id'],'kind':content['kind'][:-1] if content else MODELS[r['generator']],
-                    'format':'spz','gaussian_count':r['result_count']}
+                    'format':model_info(r['generator'])['format'],'gaussian_count':r['result_count']}
         return {'id':r['id'],'service_id':r['service_id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
                 'status':r['status'],'phase':r['phase'],'created_at':r['created'],'updated_at':r['updated'],'error':r['error'],
                 'result':result}
     def service_public(r):
         with seen_lock:status,last=seen.get(r['id'],('unknown',0))
         if time.monotonic()-last>60:status='unknown'
-        return {'id':r['id'],'name':r['name'],'url':r['url'],'model':r['model'],'kind':MODELS[r['model']],
-                'mock':r['model'] in MOCKS,'noncommercial':r['model']=='unisharp','allow_http':bool(r['allow_http']),
+        capability=model_info(r['model'])
+        return {'id':r['id'],'name':r['name'],'url':r['url'],'model':r['model'],'kind':capability['kind'],
+                'input':capability['input'],'format':capability['format'],
+                'mock':capability['mock'],'noncommercial':capability['noncommercial'],'allow_http':bool(r['allow_http']),
                 'online':status=='online','connection':status}
     def observe(id,status):
         with seen_lock:seen[id]=(status,time.monotonic())
@@ -123,20 +125,26 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         with closing(connect()) as c:
             c.execute('UPDATE jobs SET cleanup=0 WHERE id=?',(r['id'],));c.commit()
     def register_result(r,state,remote):
-        desc=state.get('result')
-        if not isinstance(desc,dict) or desc.get('kind')!=MODELS[r['generator']] or desc.get('format')!='spz':raise ProtocolError('Wrong result kind or format')
+        desc=state.get('result');g=r['generator'];capability=model_info(g);fmt=capability['format']
+        if not isinstance(desc,dict) or desc.get('kind')!=capability['kind'] or desc.get('format')!=fmt:raise ProtocolError('Wrong result kind or format')
         files=desc.get('files')
         if not isinstance(files,dict) or 'content' not in files or set(files)-set(ASSETS):raise ProtocolError('Unexpected assets')
+        if 'camera' in files and (capability['kind']!='scene' or fmt!='spz'):raise FormatError('Camera requires SPZ Scene')
+        if capability['input']=='text':
+            content=files['content']
+            if not isinstance(content,dict) or type(content.get('bytes')) is not int or not 0<content['bytes']<=MAX_ART_RESULT:raise ProtocolError('Text result size outside limit')
         locked=False
         try:
             with tempfile.TemporaryDirectory(dir=stage,prefix='generated-') as tmp:
                 work=Path(tmp)
                 for role,descriptor in files.items():
                     if not isinstance(descriptor,dict):raise ProtocolError('Invalid asset descriptor')
-                    remote.download(r['id'],role,descriptor,work/ASSETS[role][0])
+                    filename='model.'+fmt if role=='content' else ASSETS[role][0]
+                    remote.download(r['id'],role,descriptor,work/filename)
                 if not import_lock.acquire(blocking=False):return
                 locked=True
-                meta=inspect_spz(work/'model.spz');count=meta['gaussian_count'];g=r['generator'];mock=g in MOCKS
+                meta=(inspect_glb if fmt=='glb' else inspect_spz)(work/('model.'+fmt));count=meta['gaussian_count'];mock=g in MOCKS
+                if capability['input']=='text' and (meta['sh_degree']!=0 or (fmt=='glb' and not meta['animated'])):raise FormatError('Expected SH0 and animated GLB for text result')
                 if type(desc.get('gaussian_count')) is not int or count!=desc['gaussian_count']:raise FormatError('Count mismatch')
                 if g=='idol' and (count!=json.loads(r['params'])['gaussians'] or meta['sh_degree']!=0):raise FormatError('Idol output count or SH degree mismatch')
                 if g=='unisharp' and meta['sh_degree']!=0:raise FormatError('UniSHARP output must be SH0')
@@ -150,8 +158,9 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     (work/'remote-thumbnail').unlink()
                 name=('[MOCK] '+r['name'])[:200] if mock else r['name']
                 description='TEST ONLY: pre-existing SPZ fixture, not generated from input.' if mock else ('Generated by Idol.' if g=='idol' else 'Generated by UniSHARP (Insta360 Research; CC BY-NC 4.0 model). Source-centered RDF; camera is a virtual reference, not calibration. https://github.com/Insta360-Research-Team/UniSHARP')
-                if 'thumbnail' in files and not mock:description+=' Thumbnail is the prepared input, not a rendered view.'
-                manifest=build_manifest(work,r['id'],MODELS[g]+'s',name,description,'mock,test-only' if mock else g+',generated','.spz',meta)
+                if capability['input']=='text':description='Generated by GaussianArt.'
+                if 'thumbnail' in files and not mock and capability['input']=='image':description+=' Thumbnail is the prepared input, not a rendered view.'
+                manifest=build_manifest(work,r['id'],MODELS[g]+'s',name,description,'mock,test-only' if mock else g+',generated','.'+fmt,meta)
                 def commit(c):
                     check_active(c,r['id'])
                     c.execute("UPDATE jobs SET status='completed',phase='completed',result_count=?,updated=?,cleanup=1 WHERE id=?",(count,time.time(),r['id']))
@@ -278,20 +287,30 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
     def generators():
         data=[s for s in services()['items'] if cfg.enable_mock or not s['mock']];return {'enabled':bool(data),'items':data}
     @app.post('/v1/jobs',status_code=202,dependencies=[Depends(authorize)])
-    def submit(image:UploadFile=File(...),name:str=Form(...,min_length=1,max_length=200),service_id:uuid.UUID=Form(...),
-               gaussians:int=Form(262144),seed:int=Form(42),background:str=Form('auto'),margin:float=Form(.10),projection:str=Form('perspective')):
+    def submit(name:str=Form(...,min_length=1,max_length=200),service_id:uuid.UUID=Form(...),image:UploadFile|None=File(None),
+               gaussians:int=Form(262144),seed:int|None=Form(None),background:str=Form('auto'),margin:float=Form(.10),projection:str=Form('perspective'),
+               prompt:str|None=Form(None,max_length=8192),quality:str=Form('standard',max_length=16)):
         name=name.strip()
         if not name:raise HTTPException(422,'Invalid name')
         with closing(connect()) as c:s=get_service(c,service_id)
         if s['model'] in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock disabled')
-        try:params=parameters(s['model'],gaussians,seed,background,margin,projection)
+        text_input=model_info(s['model'])['input']=='text'
+        try:
+            if text_input:
+                if image is not None:raise ValueError('Text generator does not accept image')
+                params=text_parameters(prompt,quality,seed)
+            else:
+                if image is None or prompt is not None:raise ValueError('Image generator requires image, not prompt')
+                params=parameters(s['model'],gaussians,42 if seed is None else seed,background,margin,projection)
         except ValueError as e:raise HTTPException(422,str(e)) from None
         id=str(uuid.uuid4());folder=root/id;moved=False
         try:
             with tempfile.TemporaryDirectory(dir=root,prefix='submit-') as tmp:
-                work=Path(tmp);p=work/'input.image';copy_upload(image,p,MAX_INPUT)
-                try:validate_image(p,params)
-                except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid input image') from None
+                work=Path(tmp)
+                if not text_input:
+                    p=work/'input.image';copy_upload(image,p,MAX_INPUT)
+                    try:validate_image(p,params)
+                    except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid input image') from None
                 with closing(connect()) as c:
                     c.execute('BEGIN IMMEDIATE');get_service(c,service_id)
                     if c.execute('SELECT count(*) FROM jobs').fetchone()[0]>=MAX_JOBS or c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=MAX_PENDING:raise HTTPException(429,'Job capacity reached')

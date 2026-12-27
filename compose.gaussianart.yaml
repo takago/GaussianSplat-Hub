@@ -1,0 +1,13 @@
+# Optional independent service. Its image is built from the GaussianArt project,
+# not from the catalogue. Do not use the catalogue .env as env_file.
+services:
+  gaussianart:
+    image: ${GAUSSIANART_IMAGE:?Set a reviewed, pinned GaussianArt service image}
+    env_file:
+      - ${GAUSSIANART_SERVICE_ENV:?Set the independent GaussianArt service env file}
+    ports:
+      - "127.0.0.1:8103:8103"
+    init: true
+    restart: unless-stopped
+    # No shared catalogue data, signing keys, Docker socket or GPU devices.
+    # The upstream image must start its HTTP service on 0.0.0.0:8103.

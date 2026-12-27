@@ -47,9 +47,11 @@ class GeneratorClient:
         info=self.json('GET','/v1/info')
         if info.get('api')!=API_VERSION or not isinstance(info.get('models'),list):raise ProtocolError('Incompatible Generator API version')
         expected=model_info(model)
-        if not any(isinstance(m,dict) and all(m.get(k)==v for k,v in expected.items()) for m in info['models']):raise ProtocolError('Configured model or capabilities unavailable')
+        if not any(isinstance(m,dict) and all(m.get(k)==v for k,v in expected.items()) and (expected['format']!='glb' or 'spz_version' not in m) for m in info['models']):raise ProtocolError('Configured model or capabilities unavailable')
         return True
     def submit(self,id,model,params,image):
+        if model_info(model)['input']=='text':
+            return self.json('POST','/v1/jobs',data={'job_id':id,'model':model,**params})
         with image.open('rb') as f:
             return self.json('POST','/v1/jobs',data={'job_id':id,'model':model,**params},files={'image':('input.image',f,'application/octet-stream')})
     def status(self,id):return self.json('GET',f'/v1/jobs/{id}')

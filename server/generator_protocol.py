@@ -11,6 +11,13 @@ MAX_JOBS=100
 TERMINAL=('completed','failed','cancelled')
 PHASES=('queued','preparing','loading','generating','encoding','registering')
 MODELS={'idol':'object','unisharp':'scene','mock':'object','mock-scene':'scene'}
+# Keep the original reference image service allowlist unchanged. The catalogue
+# supports additional, independent HTTP services via their declared capabilities.
+TEXT_MODELS={'gaussianart-static':'spz','gaussianart-animated':'glb'}
+CATALOG_MODELS={**MODELS, **dict.fromkeys(TEXT_MODELS,'object')}
+QUALITIES=('draft','standard','high','ultra')
+MAX_PROMPT_BYTES=8192
+MAX_ART_RESULT=16*1024**2
 MOCKS={'mock','mock-scene'}
 ASSETS={'content':('model.spz',256*1024**2,'application/octet-stream'),
         'thumbnail':('thumbnail.png',8*1024**2,'image/png'),
@@ -43,5 +50,19 @@ def validate_image(path,params):
 
 
 def model_info(model):
-    return dict(id=model,kind=MODELS[model],input='image',format='spz',spz_version=4,mock=model in MOCKS,
-                noncommercial=model=='unisharp')
+    fmt=TEXT_MODELS.get(model,'spz')
+    info=dict(id=model,kind=CATALOG_MODELS[model],input='text' if model in TEXT_MODELS else 'image',
+              format=fmt,mock=model in MOCKS,noncommercial=model=='unisharp')
+    if fmt=='spz':info['spz_version']=4
+    return info
+
+
+def text_parameters(prompt,quality,seed):
+    # Catalogue-side conservative limits. Preserve the prompt exactly for retries.
+    if not isinstance(prompt,str) or not prompt.strip() or len(prompt.encode('utf-8'))>MAX_PROMPT_BYTES or '\x00' in prompt:
+        raise ValueError('Expected nonblank UTF-8 prompt (max 8192 bytes)')
+    if quality not in QUALITIES:raise ValueError('Unsupported text generation quality')
+    if seed is not None and not 0<=seed<2**63:raise ValueError('Invalid seed')
+    result=dict(prompt=prompt,quality=quality)
+    if seed is not None:result['seed']=seed
+    return result

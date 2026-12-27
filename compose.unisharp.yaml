@@ -1,0 +1,33 @@
+# Opt-in, locally built non-commercial research worker. No server data or keys.
+services:
+  unisharp-worker:
+    profiles: [unisharp]
+    build:
+      context: .
+      dockerfile: generators/unisharp/Dockerfile
+      args:
+        ACCEPT_UNISHARP_NC: ${ACCEPT_UNISHARP_NC:-0}
+    environment:
+      GS_WORKER_URL: ${GS_WORKER_URL:-http://server:8000}
+      GS_WORKER_TOKEN: ${GS_WORKER_TOKEN:-}
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - ${GS_UNISHARP_CHECKPOINT:?Set absolute path to reviewed pretained_model.pt}:/weights/pretained_model.pt:ro
+      - unisharp_cache:/cache
+      - unisharp_torchhub:/opt/UniSHARP/checkpoints
+      - unik3d_cache:/opt/UniSHARP/UniK3D/checkpoints
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    init: true
+volumes:
+  unisharp_cache:
+  unisharp_torchhub:
+  unik3d_cache:

@@ -39,3 +39,7 @@ An optional independent GPU CLI prepares a single image, uses pinned Idol snapsh
 ## v0.2.0-dev2 (development)
 
 Adds asynchronous Idol jobs, an isolated pull worker, signed automatic Object registration, and Web generation/job management. A test-only mock worker returns an existing SPZ and exercises the same protocol without CUDA. See [dev2 setup and testing](docs/IDOL-DEV2.md). Actual GPU inference and Docker validation remain pending.
+
+## Experimental v0.2.0-dev3 Scene generation
+
+Optional non-commercial UniSHARP (perspective and 360-degree ERP input) and CPU-only Mock Scene share the job queue. See [UNISHARP-DEV3.md](docs/UNISHARP-DEV3.md) for license, separate worker setup, mock testing and GPU/Docker release gates. Real model inference and conversion remain unverified.

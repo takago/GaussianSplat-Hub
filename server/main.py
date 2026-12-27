@@ -56,7 +56,7 @@ def create_app(config=None):
     cfg=config or Config.env()
     if cfg.worker_token and (len(cfg.worker_token)<24 or hmac.compare_digest(cfg.worker_token.encode(),cfg.api_key.encode())):
         raise RuntimeError('GS_WORKER_TOKEN must be distinct from GS_API_KEY and at least 24 characters')
-    if cfg.enable_mock and not cfg.worker_token:raise RuntimeError('Mock jobs require GS_WORKER_TOKEN')
+    if (cfg.enable_mock or cfg.enable_unisharp) and not cfg.worker_token:raise RuntimeError('Optional generation requires GS_WORKER_TOKEN')
     root=cfg.root;root.mkdir(parents=True,exist_ok=True,mode=0o700);store=root/'contents';store.mkdir(exist_ok=True);stage=root/'staging';stage.mkdir(exist_ok=True)
     db=root/'catalog.sqlite3';lock=threading.RLock();import_lock=threading.Lock()
     if cfg.signing and db.exists() and not (root/'signing-key.pem').exists():
@@ -68,7 +68,7 @@ def create_app(config=None):
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:
         c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)');c.commit()
-    app=FastAPI(title='GaussianSplat-Server',version='0.2.0-dev2',docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key,worker_token=cfg.worker_token)
+    app=FastAPI(title='GaussianSplat-Server',version='0.2.0-dev3',docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key,worker_token=cfg.worker_token)
     bearer=HTTPBearer(auto_error=False)
     def authorize(cred:HTTPAuthorizationCredentials|None=Depends(bearer)):
         if cred is None or not hmac.compare_digest(cred.credentials.encode(),cfg.api_key.encode()):raise HTTPException(401,'Valid Bearer API key required',headers={'WWW-Authenticate':'Bearer'})
@@ -110,11 +110,11 @@ def create_app(config=None):
         except OSError:raise FormatError('Invalid thumbnail') from None
         p.unlink()
     @app.get('/health')
-    def health():return {'status':'ok','version':'0.2.0-dev2'}
+    def health():return {'status':'ok','version':'0.2.0-dev3'}
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
     def home():return HTMLResponse(WEB.read_text(),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
-    def info():return {'version':'0.2.0-dev2','viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
+    def info():return {'version':'0.2.0-dev3','viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])
     def public_key():
         if signer.pem is None:raise HTTPException(404,'Signing disabled')

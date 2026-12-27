@@ -47,10 +47,14 @@ class WorkerClient:
             if n==0:raise ValueError('Empty input')
     def heartbeat(self,id,lease,phase):return self.request('POST',id,'heartbeat',lease,json={'phase':phase})
     def failure(self,id,lease,code):return self.request('POST',id,'fail',lease,json={'code':code})
-    def result(self,id,lease,model,thumb):
+    def result(self,id,lease,model,thumb,camera=None):
         # Open files afresh for each retry (HTTP 503 means import lock busy).
-        with model.open('rb') as m,thumb.open('rb') as t:
-            return self.request('POST',id,'result',lease,files={'model':('model.spz',m,'application/octet-stream'),'thumbnail':('thumbnail.png',t,'image/png')}).json()
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            m=stack.enter_context(model.open('rb'));t=stack.enter_context(thumb.open('rb'))
+            files={'model':('model.spz',m,'application/octet-stream'),'thumbnail':('thumbnail.png',t,'image/png')}
+            if camera is not None:files['camera']=('model.cameras.json',stack.enter_context(camera.open('rb')),'application/json')
+            return self.request('POST',id,'result',lease,files=files).json()
 
 class Heartbeat:
     def __init__(self,client,id,lease,seconds):
@@ -75,13 +79,14 @@ class Heartbeat:
             self.client.heartbeat(self.id,self.lease,self.phase)
 
 class Service:
-    def __init__(self,client,generator,cache,fixture=None,idle_seconds=300,mock_delay=0):
+    def __init__(self,client,generator,cache,fixture=None,idle_seconds=300,mock_delay=0,unisharp=None):
         self.client=client;self.generator=generator;self.cache=cache;self.fixture=fixture;self.idle_seconds=idle_seconds;self.mock_delay=mock_delay
-        self.runner=None;self.remover=None;self.last_used=time.monotonic()
-        if generator=='mock':
+        self.runner=None;self.remover=None;self.unisharp=unisharp;self.last_used=time.monotonic()
+        if generator in ('mock','mock-scene'):
             if fixture is None:raise ValueError('Mock worker requires --fixture (existing SPZ v4)')
             inspect_spz(fixture)
-        elif generator!='idol' or fixture is not None:raise ValueError('Unsupported generator or fixture')
+        elif generator not in ('idol','unisharp') or fixture is not None:raise ValueError('Unsupported generator or fixture')
+        if generator=='unisharp' and unisharp is None:raise ValueError('UniSHARP adapter required')
     def unload(self):
         if self.runner is not None:
             self.runner.close();self.runner=None;LOG.info('Idol model unloaded')
@@ -98,16 +103,22 @@ class Service:
         try:
             with Heartbeat(self.client,id,lease,claim['lease_seconds']) as hb, tempfile.TemporaryDirectory(prefix='gs-worker-') as tmp:
                 work=Path(tmp);source=work/'input.image';self.client.input(id,lease,source)
-                start=time.perf_counter();image=load_image(source);model=work/'model.spz';thumb=work/'thumbnail.png'
+                start=time.perf_counter();image=load_image(source);model=work/'model.spz';thumb=work/'thumbnail.png';camera=None
                 phase='generation_failed'
-                if self.generator=='mock':
+                if self.generator in ('mock','mock-scene'):
                     # Test-only: copy a known valid file, never suggest the image was reconstructed.
-                    prepared=prepare(image,background='keep',margin=params['margin'])
+                    if self.generator=='mock-scene':
+                        from generators.unisharp.runner import prepare_scene
+                        prepared=prepare_scene(image,params['projection'])
+                    else:prepared=prepare(image,background='keep',margin=params['margin'])
                     hb.stage('generating')
                     end=time.monotonic()+self.mock_delay
                     while time.monotonic()<end:
                         hb.check();time.sleep(min(.2,max(0,end-time.monotonic())))
                     hb.stage('encoding');shutil.copyfile(self.fixture,model)
+                elif self.generator=='unisharp':
+                    prepared=self.unisharp.generate(image,params['projection'],work,hb)
+                    camera=work/'model.cameras.json'
                 else:
                     if self.remover is None:self.remover=BackgroundRemover('u2net')
                     prepared=prepare(image,background=params['background'],margin=params['margin'],remove=self.remover)
@@ -127,7 +138,7 @@ class Service:
                 # network ambiguity; server transaction guarantees no duplicate registration.
                 for i in range(10):
                     hb.check()
-                    try:result=self.client.result(id,lease,model,thumb);break
+                    try:result=self.client.result(id,lease,model,thumb,camera);break
                     except httpx.HTTPStatusError as e:
                         if e.response.status_code!=503 or i==9:raise
                         time.sleep(2)
@@ -158,12 +169,15 @@ class Service:
 
 def add_args(p):
     p.add_argument('--server',default=os.environ.get('GS_WORKER_URL','http://127.0.0.1:8000'))
-    p.add_argument('--generator',choices=('idol','mock'),default='idol')
+    p.add_argument('--generator',choices=('idol','mock','unisharp','mock-scene'),default='idol')
     p.add_argument('--fixture',type=Path,help='Existing SPZ v4 for TEST ONLY mock worker')
     p.add_argument('--allow-insecure-http',action='store_true',help='Private development network only')
     p.add_argument('--idle-seconds',type=int,default=300)
     p.add_argument('--poll-seconds',type=float,default=2)
     p.add_argument('--mock-delay',type=float,default=0,help='Test cancellation with a mock delay')
+    p.add_argument('--unisharp-root',type=Path)
+    p.add_argument('--checkpoint',type=Path)
+    p.add_argument('--accept-unisharp-noncommercial',action='store_true')
     p.add_argument('--once',action='store_true',help='Claim and process at most one job')
 
 def run_args(args):
@@ -175,7 +189,11 @@ def run_args(args):
     token=os.environ.get('GS_WORKER_TOKEN','')
     client=WorkerClient(args.server,token,args.allow_insecure_http)
     try:
-        worker=Service(client,args.generator,args.cache,args.fixture,args.idle_seconds,args.mock_delay)
+        adapter=None
+        if args.generator=='unisharp':
+            from generators.unisharp.runner import UniSharp
+            adapter=UniSharp(args.unisharp_root,args.checkpoint,args.accept_unisharp_noncommercial)
+        worker=Service(client,args.generator,args.cache,args.fixture,args.idle_seconds,args.mock_delay,adapter)
         worker.run(args.poll_seconds,args.once)
     except KeyboardInterrupt:LOG.info('Worker stopped; active job will expire if not reported')
     finally:client.close()

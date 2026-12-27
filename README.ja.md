@@ -78,3 +78,7 @@ Linuxでの直接起動とQuestからのモデル取得・表示をユーザ環�
 ## v0.2.0-dev2（開発版）
 
 Idolの非同期生成ジョブ・独立ワーカー・自動登録・Web生成画面を追加しました．GPUなしでも既存SPZを返す明示的なMockで通信，署名，配信経路を確認できます．詳細は [dev2試験・運用手順](docs/IDOL-DEV2.md)．GPU実推論とDocker実機試験は未実施です．
+
+## 開発版 v0.2.0-dev3（Scene生成）
+
+IdolによるObject生成に加え，UniSHARPによる単一画像／360度ERPからのScene生成を試験的に追加しました．GPUなしでMock Sceneによる登録・署名・配信を確認できます．実推論・SPZ実変換・Dockerは未検証です．UniSHARPはCC BY-NC 4.0の非商用オプションで，既定では無効です．詳しくは [UNISHARP-DEV3.md](docs/UNISHARP-DEV3.md) を参照してください．

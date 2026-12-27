@@ -47,3 +47,7 @@ The management HTML consumes the same API. It displays the presence of a signatu
 The content and manifest API above is unchanged. Admin-only `/v1/generators`
 and `/v1/jobs` provide asynchronous generation; independent worker credentials
 access `/internal/worker/…`. See [dev2 API and operational contract](IDOL-DEV2.md).
+
+### v0.2.0-dev3 Scene jobs (experimental)
+
+`GET /v1/generators` adds `kind` (`scene` / `object`) to each item. With `GS_ENABLE_UNISHARP=1`, generator `unisharp` is offered; `GS_ENABLE_MOCK=1` adds `mock-scene` alongside the existing Object mock. `POST /v1/jobs` uses the same `image`, `name`, `generator` multipart fields, plus `projection=perspective|panorama` for Scene (default perspective). Scene ignores Idol-only parameters. ERP input must be 2:1 after EXIF orientation; the worker requires opacity. Completed Scene job result has `kind: "scene"` and is accessible using `/v1/scenes/{id}` and normal asset endpoints. Worker result multipart accepts an optional `camera` field for Scene only, validated and signed like existing camera uploads. Old Object jobs and params remain unchanged. See [UNISHARP-DEV3.md](UNISHARP-DEV3.md).

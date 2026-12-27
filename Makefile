@@ -12,3 +12,7 @@ docker:
 .PHONY: idol-test
 idol-test:
 	$(PYTHON) -m pytest -q tests/test_idol.py
+
+.PHONY: unisharp-test
+unisharp-test:
+	$(PYTHON) -m pytest -q tests/test_unisharp.py

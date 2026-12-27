@@ -13,3 +13,13 @@ docs
 idol-work
 data-dev2
 .env.*
+.unisharp-venv
+unisharp-work
+data-dev3
+*.pt
+*.pth
+*.safetensors
+*.spz
+*.ply
+*.splat
+*.glb

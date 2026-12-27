@@ -1,0 +1,6 @@
+# Initial x86-64 CUDA 12.8 candidate; GPU installation has not been tested.
+torch==2.8.0
+torchvision==0.23.0
+torchaudio==2.8.0
+xformers==0.0.32.post2
+gsplat==1.5.3

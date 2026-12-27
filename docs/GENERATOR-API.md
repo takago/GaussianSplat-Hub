@@ -1,4 +1,4 @@
-# GaussianSplat Generator API v1 (dev4 candidate)
+# GaussianSplat Generator API v1 (v0.2.0-preview1)
 
 A standalone generation service is optional. The CPU catalogue makes outbound HTTP(S) requests; GPU services have no catalogue credentials. Both local and remote deployments use this same API. v1 presently specifies single-image to static, extension-free SPZ v4. No promises yet for text, multi-image, GLB or arbitrary model providers. Third-party services can implement the documented model capabilities; the current catalogue supports the four allowlisted IDs below. Process lifecycle is outside this API.
 

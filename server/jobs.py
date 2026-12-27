@@ -34,26 +34,40 @@ class ServiceRegistration(BaseModel):
     accept_noncommercial:bool=False
 
 
+def initialize_job_schema(c):
+    """Create the current schema; upgrade older databases without losing history."""
+    c.execute('''CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY, generator TEXT NOT NULL, name TEXT NOT NULL,
+        params TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL,
+        created REAL NOT NULL, updated REAL NOT NULL, deadline REAL,
+        error TEXT, result_count INTEGER, service_id TEXT,
+        remote_accepted INTEGER NOT NULL DEFAULT 0,
+        cleanup INTEGER NOT NULL DEFAULT 0)''')
+    cols = {r[1] for r in c.execute('PRAGMA table_info(jobs)')}
+    for name, kind in [('service_id', 'TEXT'),
+                       ('remote_accepted', 'INTEGER NOT NULL DEFAULT 0'),
+                       ('cleanup', 'INTEGER NOT NULL DEFAULT 0')]:
+        if name not in cols:
+            c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {kind}')
+    c.execute('''CREATE TABLE IF NOT EXISTS generation_services (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
+        model TEXT NOT NULL, api_key TEXT NOT NULL, allow_http INTEGER NOT NULL,
+        UNIQUE(url,model))''')
+    c.execute('CREATE INDEX IF NOT EXISTS jobs_dispatch ON jobs(service_id,status,created)')
+    # Old leases have no meaning in Generator API v1. Keep old columns on
+    # upgraded databases (no destructive schema rewrite); new DBs omit them.
+    c.execute("UPDATE jobs SET status='failed',phase='failed',error='legacy_pull_job',updated=? "
+              "WHERE service_id IS NULL AND status IN ('queued','running')", (time.time(),))
+    if 'lease' in cols:
+        c.execute('UPDATE jobs SET lease=NULL WHERE service_id IS NULL')
+    c.commit()
+
+
 def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish):
     root=cfg.root/'jobs';root.mkdir(exist_ok=True,mode=0o700)
     if not 10<=cfg.job_timeout_seconds<=86400:raise RuntimeError('Invalid job timeout')
     with closing(connect()) as c:
-        c.execute('''CREATE TABLE IF NOT EXISTS jobs (
-            id TEXT PRIMARY KEY, generator TEXT NOT NULL, name TEXT NOT NULL,
-            params TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL,
-            created REAL NOT NULL, updated REAL NOT NULL, lease TEXT,
-            lease_until REAL, deadline REAL, error TEXT, result_count INTEGER)''')
-        cols={r[1] for r in c.execute('PRAGMA table_info(jobs)')}
-        for name,kind in [('service_id','TEXT'),('remote_accepted','INTEGER NOT NULL DEFAULT 0'),('cleanup','INTEGER NOT NULL DEFAULT 0')]:
-            if name not in cols:c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {kind}')
-        c.execute('''CREATE TABLE IF NOT EXISTS generation_services (
-            id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
-            model TEXT NOT NULL, api_key TEXT NOT NULL, allow_http INTEGER NOT NULL,
-            UNIQUE(url,model))''')
-        c.execute('CREATE INDEX IF NOT EXISTS jobs_dispatch ON jobs(service_id,status,created)')
-        # Pull-era leases cannot be resumed by the new protocol. Preserve records
-        # and published content, including signed manifests, unchanged.
-        c.execute("UPDATE jobs SET status='failed',phase='failed',error='legacy_pull_job',lease=NULL,updated=? WHERE service_id IS NULL AND status IN ('queued','running')",(time.time(),));c.commit()
+        initialize_job_schema(c)
     if (cfg.root/'catalog.sqlite3').exists():
         # The catalogue now also contains generator credentials. Parent volume
         # must be private; ensure DB and SQLite sidecars aren't world readable.

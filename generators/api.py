@@ -3,7 +3,6 @@
 No catalogue credentials or signing key. Bounded ephemeral jobs, one GPU job
 at a time; the content server is responsible for durable registration.
 """
-import argparse
 from contextlib import asynccontextmanager
 import hashlib
 import hmac

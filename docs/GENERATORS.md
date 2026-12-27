@@ -1,10 +1,10 @@
-# Optional generator services (dev4)
+# Optional generator services (preview1)
 
 ## Architecture and migration
 
 `GaussianSplat-Server` is the CPU-only catalogue, signing and delivery server. It can run by itself. The independent Generator API servers process requests; do not mount content-server data, signing keys or administrator credentials on them. No Pull workers, inbound worker endpoints, worker manager, automatic process startup or Docker socket integration. Same API for local and remote origins. See [API v1](GENERATOR-API.md).
 
-Stop previous dev2/dev3 pull workers and the CPU server before applying the dev4 patch. Back up the data directory (database, assets and signing key) and `.env` together. Old incomplete jobs become `failed` with `legacy_pull_job`; completed catalogue entries and signatures are unchanged. The old `GS_WORKER_TOKEN`, `GS_WORKER_URL`, `GS_ENABLE_UNISHARP` and `.env.worker` are no longer used. Register new services instead. Existing `.env` and data directory remain valid. Do not run older server code against the migrated data without restoring its backup.
+Stop previous dev2/dev3 pull workers and the CPU server before upgrading to preview1. Back up the data directory (database, assets and signing key) and `.env` together. Old incomplete jobs become `failed` with `legacy_pull_job`; completed catalogue entries and signatures are unchanged. The old `GS_WORKER_TOKEN`, `GS_WORKER_URL`, `GS_ENABLE_UNISHARP` and `.env.worker` are no longer used. Register new services instead. Existing `.env` and data directory remain valid. Do not run older server code against the migrated data without restoring its backup.
 
 ## CPU server only
 
@@ -19,7 +19,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 make test PYTHON=python
 set -a; source .env; set +a
-GS_ENABLE_MOCK=1 GS_DATA_DIR="$PWD/data-dev4" \
+GS_ENABLE_MOCK=1 GS_DATA_DIR="$PWD/data-preview1" \
   python -m uvicorn server.main:create_app --factory --host 127.0.0.1 --port 8001 --workers 1
 ```
 
@@ -49,7 +49,7 @@ Use any valid extension-free SPZ v4 as fixture instead of train. These services 
 
 ## Independent Idol service (GPU, unverified recipe)
 
-Use Python 3.12 and a compatible CUDA PyTorch installation in a separate `.idol-venv`. See [Idol preparation, revisions, licenses and standalone generate](IDOL-DEV1.md). In addition to Idol requirements and the pinned SPZ library, install `requirements-generator-api.txt`. From the repository root:
+Use Python 3.12 and a compatible CUDA PyTorch installation in a separate `.idol-venv`. See [Idol preparation, revisions, licenses and standalone generate](IDOL.md). In addition to Idol requirements and the pinned SPZ library, install `requirements-generator-api.txt`. From the repository root:
 
 ```sh
 source .idol-venv/bin/activate
@@ -74,7 +74,7 @@ Idol Docker port 8101, bound to 127.0.0.1 on host by default. Cache is persisten
 
 ## Independent UniSHARP service (GPU, non-commercial, unverified recipe)
 
-Review [UniSHARP and UniK3D license/provenance and native environment setup](UNISHARP-DEV3.md), including pinned checkpoint SHA-256. Its old `--server`, worker token and Pull launch commands are obsolete. Use separate `.unisharp-venv`; after installing the upstream dependencies and pinned SPZ, additionally install `requirements-generator-api.txt`. From repo root:
+Review [UniSHARP and UniK3D license/provenance and native environment setup](UNISHARP.md), including pinned checkpoint SHA-256. Use separate `.unisharp-venv`; after installing the upstream dependencies and pinned SPZ, additionally install `requirements-generator-api.txt`. From repo root:
 
 ```sh
 source .unisharp-venv/bin/activate
@@ -102,4 +102,4 @@ The CPU server is the HTTP client. Native services on the same machine use `http
 
 One content-server process and one inference thread per generator service. Local queue and generation-service registrations persist in SQLite; generator jobs/results are ephemeral and retained for 3600 seconds or until explicit cleanup. Successful download/validation/commit triggers remote cleanup. Local cancellation blocks publication even if inference cannot immediately stop. Offline cleanup retries; removing a service after cancelling active jobs abandons cleanup, leaving the remote TTL to clear retained files. History deletion is blocked while cleanup is pending. Restore backups, not a previous executable, to downgrade. The dispatcher uses one sequential polling loop across services; GPU services can infer concurrently but a slow/unreachable endpoint may delay other polling. No multi-tenant authorization, quota-based global storage scheduling, remote shell, auto GPU management or arbitrary model IDs. Job inputs remain in the CPU job directory until history deletion. Per-job timeouts are cooperative; network delays can extend an iteration. GPU process kill/restart is an operator action. Secrets are stored in the catalogue DB with restrictive file mode, not encrypted at rest.
 
-Release gates: real Idol and UniSHARP inference, actual official SPZ parity, GPU timing and memory, Docker build/runtime, browser operation, Quest display (including orientation/camera and quality), deployment TLS. CPU mocks do not exercise any actual model inference. Keep existing models, `.env`, signing identity and Viewer API unchanged. GaussianArt and multi-view reconstruction are deferred.
+Non-preview release gates: real Idol and UniSHARP inference, actual official SPZ parity, GPU timing and memory, Docker build/runtime, browser operation, Quest display (including orientation/camera and quality), deployment TLS. CPU mocks do not exercise any actual model inference. Keep existing models, `.env`, signing identity and Viewer API unchanged. GaussianArt and multi-view reconstruction are deferred.

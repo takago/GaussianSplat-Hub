@@ -244,3 +244,19 @@ def test_resume_remote_after_catalogue_restart(tmp_path,monkeypatch):
 
 def test_request_validation_does_not_echo_secret(core):
     app,c=core;secret='secret123';r=new_service(c,api_key=secret);assert r.status_code==422 and secret not in r.text
+
+
+def test_preview_version_and_fresh_schema(tmp_path):
+    from server import __version__
+    root = tmp_path / 'catalogue'
+    c = TestClient(create_app(Config(root, KEY)))
+    assert c.get('/health').json()['version'] == __version__
+    assert c.get('/v1/info', headers=AUTH).json()['version'] == __version__
+    html = c.get('/').text
+    assert f'v{__version__}' in html and '@@SERVER_VERSION@@' not in html
+    assert 'id="tab-services"' in html and 'id="generate-submit" disabled' in html
+    with sqlite3.connect(root / 'catalog.sqlite3') as db:
+        columns = {r[1] for r in db.execute('PRAGMA table_info(jobs)')}
+    assert not {'lease', 'lease_until'} & columns
+    assert {'service_id', 'remote_accepted', 'cleanup'} <= columns
+    assert c.get('/v1/generators', headers=AUTH).json() == {'enabled': False, 'items': []}

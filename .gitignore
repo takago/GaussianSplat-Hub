@@ -29,3 +29,9 @@ __pycache__/
 /data-dev3/
 
 /data-dev4/
+
+/data-preview1/
+*.pt
+*.pth
+*.safetensors
+*.onnx

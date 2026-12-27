@@ -1,7 +1,16 @@
-# GaussianSplat-Server v0.1.0
+# GaussianSplat-Server v0.2.0-preview1
 
-Initial CPU-only content server for GaussianSplat-DotNet v0.2.0. Static SPZ v4 (extension-free) and compatible self-contained Gaussian GLB, including node TRS animation. Import RDF PLY/SPLAT via the pinned official SPZ encoder. SQLite catalogue, filesystem storage, optional camera sidecar/thumbnail, search, download/delete, Web management and REST API v1. Optional ES256 signed immutable manifests and SHA-256 checks; Bearer authentication, optional public reads. No GPU or generation workers yet.
+Source-only **pre-release** of the CPU content server and optional independent generation services. v0.1.0 remains the stable release. No Viewer update required by the delivery API (GaussianSplat-DotNet v0.2.1; format baseline v0.1.9).
 
-Developer confirmed Linux direct startup and Quest remote download/display. Development environment: 20 API tests passed, 2 official encoder tests skipped (requires pinned library); full native conversion tests are release gates. Docker Compose is included but its build/start/persistence have not been verified; native Linux is the validated deployment path. No new quantitative device performance or full browser regression is claimed. See [release checklist](docs/RELEASE-CHECK.md).
+## Changes since v0.1.0
 
-Keep existing `.env`, data, catalogue and signing key during upgrade. Do not expose plaintext HTTP with credentials. One process only, no scoped reader token, key rotation, quota or automatic garbage collection. Use validated HTTPS for production. The DotNet renderer's sparse appearance of dense Fixed Objects is a separate known limitation. Idol and GaussianArt remain deferred.
+- Optional independent Generator API v1: register trusted local or remote services via the Web **Services** tab; select a service in Generate, monitor and cancel jobs, validate returned SPZ, and automatically register/sign completed results. No inbound Pull workers, remote process control or Docker socket. The core works without any generator, GPU or ML dependencies.
+- Idol Object generation and UniSHARP Scene generation (ordinary photo or 2:1 ERP, up to 1280×640) adapters and separate Docker/Compose recipes. Both experimental; UniSHARP/UniK3D non-commercial licensing applies. Explicit CPU mock services return fixtures only. No bundled model code or weights.
+- Preserve SPZ/GLB management, PLY/SPLAT conversion, authentication, immutable SHA-256/ES256 manifests, catalogue and signing identity. Keep existing data and `.env`; old unfinished Pull jobs are marked failed. Back up before upgrading.
+- Release preparation consolidates version metadata, fresh job schema and migration, active deployment docs, source allowlist and non-force publisher for the existing repository. See [README](README.md), [日本語](README.ja.md), [Generator API v1](docs/GENERATOR-API.md), [deployment](docs/GENERATORS.md) and [release checklist](docs/RELEASE-CHECK.md).
+
+## Verification and limitations
+
+CPU tests and loopback HTTP mock integration cover catalogue publication/signing, Object/Scene paths, auth, cancellation and recovery. Four tests require the pinned official SPZ encoder and may be deferred only for this preview when unavailable. Actual GPU inference, official encoder parity in the authoring environment, Docker build/run, browser interaction regression, remote HTTPS and Quest playback of generated models remain unverified. The developer confirmed the preceding dev4 native Web startup; earlier v0.1.0 Linux and Quest retrieval were confirmed. No generation quality, GPU timing or VRAM results claimed.
+
+One content process, one inference thread per generator; no scoped reader credentials, total quota, inter-service GPU scheduling or encryption of generator secrets at rest. Restricted filesystem access and verified TLS are required for remote deployment; use trusted upstream code and weights. This is not a production-ready generation release. GaussianArt and multi-view generation remain future work.

@@ -17,7 +17,7 @@ python tools/verify-download.py envelope.json ./download --public-key trusted-se
 
 Explicit `--allow-unsigned` permits only absent signatures; an invalid signature is never accepted. This tool does not decode geometry and is not the Viewer client.
 
-## Optional Generator API boundary (dev4)
+## Optional Generator API boundary (preview1)
 
 The content server is the HTTP client. No incoming worker API, shared signing key, Docker socket, remote shell, or process manager. Services are administrator-configured HTTP(S) origins, not arbitrary job input URLs; redirects, URL credentials, paths, fragments, query strings and environment proxy routing are rejected. TLS certificate verification remains enabled. Loopback HTTP is allowed; remote HTTP requires an explicit per-service opt-in for isolated development networks only. Use a trusted TLS endpoint and firewall for remote use. Administrator service registration deliberately permits private-network endpoints; it is not a multi-tenant SSRF sandbox. Restrict administrator access and outbound network permissions. Do not register untrusted services.
 

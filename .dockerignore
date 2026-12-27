@@ -25,3 +25,7 @@ data-dev3
 *.glb
 
 data-dev4
+
+data-preview1
+test-logs
+*.onnx

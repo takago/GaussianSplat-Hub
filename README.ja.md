@@ -1,8 +1,10 @@
-# GaussianSplat-Server v0.2.0-dev4
+# GaussianSplat-Server v0.2.0-preview1
 
 SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.1のViewerと連携します．
 
-## すぐに試す（Docker Compose）
+> ソース公開のプレビュー版です．本体はGPU不要です．生成サービスのGPU実推論およびDocker実行は未検証です．v0.1.0は安定版として維持します．
+
+## Docker Compose（未検証の導入手順）
 
 LinuxでDocker EngineとComposeプラグインを用意してください．
 
@@ -18,7 +20,7 @@ docker compose logs -f server
 
 停止は `docker compose down`．`docker compose down -v` は永続データを削除するため，通常は使用しないでください．データベース，配信ファイル，署名秘密鍵は同じ永続ボリュームに置かれます．バックアップはサーバ停止中にボリューム全体を取得してください．
 
-## Linuxで直接起動（推奨：開発・試験）
+## Linuxで直接起動（推奨）
 
 Python 3.12または3.13を使用します．既存の `~/spz-reference-venv` がPython 3.12以降で，固定リビジョンのSPZを導入済みならその環境も利用できますが，専用venvを推奨します．
 
@@ -26,13 +28,12 @@ Python 3.12または3.13を使用します．既存の `~/spz-reference-venv` �
 sudo apt install python3-venv libzstd1 git build-essential cmake zlib1g-dev libzstd-dev
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-# PLY/SPLAT変換に必要（SPZ/GLBの直接登録だけなら省略可）
-python -m pip install -r requirements-convert.txt
-make test
+python -m pip install -r requirements.txt
+# PLY/SPLAT変換が必要な場合のみ：
+# python -m pip install -r requirements-convert.txt
 bash tools/init-env.sh
 set -a; source .env; set +a
-make run
+make run PYTHON=python
 ```
 
 Web画面は `http://localhost:8000/`．ローカル実行時のデータは `data/` に保存されます．`GS_DATA_DIR` で変更できます．
@@ -55,7 +56,7 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 - GLB：自己完結型・非圧縮・float32・SH0の `KHR_gaussian_splatting` とノードTRS（LINEAR/STEP）の保守的サブセット．256 MiB以下，最大1,048,576 Gaussian，アニメーションを含め元のバイト列を維持します．一般GLB，外部バッファ，スキン，モーフ，圧縮GLB，高次SH GLBは未対応です．サーバの検証は全glTF仕様やViewer実行を保証するものではありません．
 - PLY：標準的なbinary little-endian，float32，頂点のみの3DGS PLY．SPLAT：32バイト形式．公式SPZエンコーダーでv4へ変換します．RDF世界座標を仮定し，変換により量子化誤差が生じます．原本はサーバには保存しないので手元で保管してください．アップロード上限256 MiBです．
 - カメラ：SceneのSPZ用INRIA `cameras.json` のみ．座標系は自動推定しません．モデルと同じ世界座標のカメラを登録してください．
-- サムネイル：任意のPNG/JPEGを512px以内のPNGへ変換．自動生成や3Dブラウザプレビューは未実装．
+- サムネイル：任意のPNG/JPEGを512px以内のPNGへ変換．3Dブラウザプレビューは未実装．生成サービスのサムネイルは入力画像に由来します．
 
 ## API
 
@@ -79,13 +80,17 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 生成サービスはそれぞれ独立したDockerfileとCompose設定を使用し，同一ホストまたは別ホストで起動できます．Web管理画面の **Services** で接続先・モデル・生成サービス専用APIキーを登録し，Generateで選択します．ジョブ管理と生成結果の検証・署名・自動登録はCPUサーバが担当します．生成サービスがない場合でもContentsはそのまま利用できます．リモートプロセスの起動・停止は管理者が行い，Worker Managerは設けません．
 
-- [生成サービスの導入・試験手順（dev4）](docs/GENERATORS.md)
+- [生成サービスの導入・試験手順（preview1）](docs/GENERATORS.md)
 - [共通Generator API v1仕様](docs/GENERATOR-API.md)
-- [Idol単体生成・モデル固定・属性変換](docs/IDOL-DEV1.md)
-- [UniSHARPのライセンス・座標系・変換仕様](docs/UNISHARP-DEV3.md)（旧Pull方式の起動手順は廃止）
+- [Idol単体生成・モデル固定・属性変換](docs/IDOL.md)
+- [UniSHARPのライセンス・座標系・変換仕様](docs/UNISHARP.md)
 
 旧dev2/dev3ワーカーは更新前に停止してください．既存の登録済みモデル・署名秘密鍵・データベース・`.env`は維持します．旧方式の未完了ジョブは失敗として残り，再投入が必要です．生成サービスの接続先は新規登録してください．
 
+## 開発・試験
+
+`python -m pip install -r requirements-dev.txt` の後に `make test PYTHON=python` を実行します．公式SPZエンコーダーを導入していない場合は，対応する4件の試験がスキップされます．詳細は[開発・試験](docs/DEVELOPMENT.md)，[公開手順](docs/RELEASE-CHECK.md)を参照してください．
+
 ## 現状と今後
 
-CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のdev4はCPU上の模擬生成サービスによるHTTP統合試験を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．公開はまだ行わず，実機確認と公開前整理を経てプレビュー版を用意します．GaussianArt・多視点再構築は今回の対象外です．
+CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のプレビュー版はCPU上の模擬生成サービスによるHTTP統合試験を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．今回はソースのみのプレビュー版です．GPU実機検証後に正式版を検討します．GaussianArt・多視点再構築は今回の対象外です．

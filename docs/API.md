@@ -42,7 +42,7 @@ Illustrative subset, not actual signed data. Full manifest also includes source 
 
 The management HTML consumes the same API. It displays the presence of a signature, not independent trust verification. Use the separate CLI or DotNet v0.2.0 Viewer for cryptographic verification.
 
-## Optional generation (dev4)
+## Optional generation (preview1)
 
 The content API and signed manifest remain unchanged. All new endpoints require the content server administrator key, even in public-read mode.
 

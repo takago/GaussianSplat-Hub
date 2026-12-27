@@ -66,8 +66,7 @@ tests/test_server.py
 tests/test_unisharp.py
 tools/check-release.py
 tools/init-env.sh
-tools/verify-download.py'''.splitlines()) | set('''
-.env.gaussianart.example
+tools/verify-download.py'''.splitlines()) | set('''.env.gaussianart.example
 compose.gaussianart.yaml
 docs/CONTENT-EDIT-DEV3.md
 docs/GAUSSIANART-DEV4.md

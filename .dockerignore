@@ -29,3 +29,8 @@ data-dev4
 data-preview1
 test-logs
 *.onnx
+
+web-viewer/node_modules
+web-viewer/dist
+web-viewer/dist.tmp
+server/web/viewer-dist.tmp

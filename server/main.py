@@ -14,6 +14,7 @@ from .formats import inspect_spz,inspect_glb,inspect_camera,FormatError,MAX_GLB,
 from .signing import Signer
 from .jobs import install_jobs
 from .http_util import BodyLimit, copy_upload
+from .web_viewer import install_web_viewer
 
 WEB=Path(__file__).parent/'web'/'index.html'
 CHUNK=1024*1024
@@ -85,13 +86,14 @@ def create_app(config=None):
     @app.get('/health')
     def health():return {'status':'ok','version':__version__}
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
-    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
     def info():return {'version':__version__,'viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])
     def public_key():
         if signer.pem is None:raise HTTPException(404,'Signing disabled')
         return {'alg':'ES256','kid':signer.kid,'public_key_pem':signer.pem,'trust_note':'Verify fingerprint through a trusted channel before use.'}
+    install_web_viewer(app)
     install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish)
     @app.get('/v1/{kind}',dependencies=[Depends(read_authorize)])
     def listing(kind:str,q:str=Query('',max_length=200),limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0,le=1000000)):

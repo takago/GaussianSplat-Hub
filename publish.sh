@@ -2,8 +2,8 @@
 # Publish a reviewed source-only preview; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Server
-tag=v0.2.0-preview1
-base=29a2818c6fb92649c95de808f5f2b54fb61ac06c
+tag=v0.3.0-preview1
+base=77f0d57f7a2aea11fbaebc56297a4e4f2ec40540
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 fail(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -63,7 +63,9 @@ head=$(git rev-parse HEAD)
 if [[ $mode == prepare ]]; then
   mkdir -p test-logs; rm -f "$state" "$state.tmp"
   "$python" tools/check-release.py encoder "$@"
-  "$python" -m pytest -q --junitxml=test-logs/release-tests.xml
+  (cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund && npm test) | tee test-logs/release-web-tests.log
+  "$python" web-viewer/install.py
+  "$python" -m pytest -q tests web-viewer/tests/test_serve.py --junitxml=test-logs/release-tests.xml
   "$python" tools/check-release.py tests "$@"
   check_tree
   [[ $(git rev-parse HEAD) == "$head" ]] || fail 'HEAD changed during prepare'
@@ -75,8 +77,8 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Preview tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.1.0^{commit}') == "$base" ]] || fail 'Unexpected v0.1.0 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.1.0'
+[[ $(git rev-parse 'v0.2.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.2.0-preview1 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.2.0-preview1'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

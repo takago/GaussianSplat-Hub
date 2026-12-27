@@ -1,3 +1,12 @@
+FROM node:22-bookworm-slim AS webbuild
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /src/web-viewer
+COPY web-viewer/package.json web-viewer/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web-viewer/build.py ./
+COPY web-viewer/src ./src
+RUN python3 build.py
+
 FROM python:3.12-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential cmake zlib1g-dev libzstd-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
@@ -10,6 +19,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt spz && rm -rf /wheels
 WORKDIR /app
 COPY server ./server
+COPY --from=webbuild /src/web-viewer/dist ./server/web/viewer-dist
 ENV GS_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER gs
 EXPOSE 8000

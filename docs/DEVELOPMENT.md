@@ -20,4 +20,8 @@ Tests include signed model roundtrips, malformed models/images, distinct keys an
 
 ## Roadmap
 
-Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display before a non-preview release. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt migration (keep the existing two sample GLBs and preserve existing animation behavior) and multi-view reconstruction are future work, not in this preview.
+Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display before a non-preview release. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt v0.1.0 integration is included; further UI refinement and multi-view reconstruction remain future work.
+
+## Browser Viewer
+
+Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` in web-viewer; then `python web-viewer/install.py` from the root. Generated static assets and node_modules are not tracked.

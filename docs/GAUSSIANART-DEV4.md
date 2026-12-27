@@ -136,3 +136,19 @@ relevant source. Real GaussianArt, Web UI interaction, GPU rendering, Docker,
 remote TLS, optional official encoder parity and Quest playback are still
 release gates. Do not run the old v0.2.0-preview1 publisher; release preparation
 will update version-specific checks and notices separately.
+
+## Released upstream (v0.3.0-preview1 update)
+
+This historical dev4 document predates the GaussianArt publication. The supported upstream is now [GaussianArt v0.1.0](https://github.com/takago/GaussianArt/releases/tag/v0.1.0), commit `f45f72f56c57bab29b93083f8fb93d377213bb11`. Its [API](https://github.com/takago/GaussianArt/blob/v0.1.0/docs/GENERATOR-API.md) and [service instructions](https://github.com/takago/GaussianArt/blob/v0.1.0/docs/SERVICE.md) confirm the text models, 8192-byte prompt limit, quality options, optional seed 0..2^63-1, 16 MiB result cap, port 8103 and no required camera/thumbnail. The developer reported the dev4-fix1 integration working; actual Docker and static SPZ acceptance remain separate checks. The quality names are sent to GaussianArt; its own quality-specific count caps are not additionally enforced by this catalogue.
+
+Native upstream: install `.[service]` in the GaussianArt venv, configure its own `.env` including `GS_GENERATOR_KEY` and LLM settings, export it and run `gaussianart-serve --host 127.0.0.1 --port 8103`. Static capability requires the optional official encoder. Never reuse catalogue credentials.
+
+To build the independent image (recipe, not verified here):
+
+```sh
+git clone --branch v0.1.0 https://github.com/takago/GaussianArt.git GaussianArt-v010
+cd GaussianArt-v010
+test "$(git rev-parse HEAD)" = f45f72f56c57bab29b93083f8fb93d377213bb11 && docker build -t gaussianart:f45f72f56c57 .
+```
+
+In the catalogue's `.env.gaussianart` set `GAUSSIANART_IMAGE=gaussianart:f45f72f56c57` and the path to the independent service `.env`, then use the existing optional Compose recipe. This loopback recipe is for a native catalogue on the same host. A containerized catalogue needs a reachable private network/TLS origin. The LLM URL must also be reachable from inside the GaussianArt container. No catalogue data, private signing key or admin key is mounted.

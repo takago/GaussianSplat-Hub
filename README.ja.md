@@ -1,6 +1,6 @@
-# GaussianSplat-Server v0.2.0-preview1
+# GaussianSplat-Server v0.3.0-preview1
 
-SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.1のViewerと連携します．
+SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.2のViewerと連携します．
 
 > ソース公開のプレビュー版です．本体はGPU不要です．生成サービスのGPU実推論およびDocker実行は未検証です．v0.1.0は安定版として維持します．
 
@@ -22,7 +22,7 @@ docker compose logs -f server
 
 ## Linuxで直接起動（推奨）
 
-Python 3.12または3.13を使用します．既存の `~/spz-reference-venv` がPython 3.12以降で，固定リビジョンのSPZを導入済みならその環境も利用できますが，専用venvを推奨します．
+Python 3.12または3.13を使用します．Web ViewerのビルドにはNode.js 22以降とnpmが必要です（実行時は不要）．既存の `~/spz-reference-venv` がPython 3.12以降で，固定リビジョンのSPZを導入済みならその環境も利用できますが，専用venvを推奨します．
 
 ```bash
 sudo apt install python3-venv libzstd1 git build-essential cmake zlib1g-dev libzstd-dev
@@ -31,6 +31,8 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 # PLY/SPLAT変換が必要な場合のみ：
 # python -m pip install -r requirements-convert.txt
+(cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund)
+python web-viewer/install.py
 bash tools/init-env.sh
 set -a; source .env; set +a
 make run PYTHON=python
@@ -56,7 +58,11 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 - GLB：自己完結型・非圧縮・float32・SH0の `KHR_gaussian_splatting` とノードTRS（LINEAR/STEP）の保守的サブセット．256 MiB以下，最大1,048,576 Gaussian，アニメーションを含め元のバイト列を維持します．一般GLB，外部バッファ，スキン，モーフ，圧縮GLB，高次SH GLBは未対応です．サーバの検証は全glTF仕様やViewer実行を保証するものではありません．
 - PLY：標準的なbinary little-endian，float32，頂点のみの3DGS PLY．SPLAT：32バイト形式．公式SPZエンコーダーでv4へ変換します．RDF世界座標を仮定し，変換により量子化誤差が生じます．原本はサーバには保存しないので手元で保管してください．アップロード上限256 MiBです．
 - カメラ：SceneのSPZ用INRIA `cameras.json` のみ．座標系は自動推定しません．モデルと同じ世界座標のカメラを登録してください．
-- サムネイル：任意のPNG/JPEGを512px以内のPNGへ変換．3Dブラウザプレビューは未実装．生成サービスのサムネイルは入力画像に由来します．
+- サムネイル：任意のPNG/JPEGを512px以内のPNGへ変換．Web ViewerからPNG撮影・登録・更新・削除が可能です．生成サービスのサムネイルは入力画像に由来します．
+
+## Web Viewerと編集
+
+「閲覧」でSPZ・GLBをブラウザで鑑賞できます．アニメーション再生，撮影カメラ選択，Scene/Object別操作，PNG撮影を備えます．描画にはブラウザ側のGPUを使用します．「編集」では名称・説明・タグ・種別・サムネイルを変更し，UUIDとモデル本体を維持して再署名します．同じ種別内で新しい重複名を拒否します．更新前にデータ領域全体と.envをバックアップし，旧版に戻す際はバックアップを復元してください．
 
 ## API
 
@@ -77,6 +83,7 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 | Idol | 単一画像 → Object / SPZ v4 | 独立GPUサービス |
 | UniSHARP | 通常写真・360°ERP → Scene / SPZ v4 | 独立GPUサービス・非商用 |
 | Mock | 既存SPZによる通信・登録試験 | CPU・開発専用 |
+| GaussianArt v0.1.0 | テキスト → 静的SPZ / 動的GLB | 独立CPUサービス・外部LLM |
 
 生成サービスはそれぞれ独立したDockerfileとCompose設定を使用し，同一ホストまたは別ホストで起動できます．Web管理画面の **Services** で接続先・モデル・生成サービス専用APIキーを登録し，Generateで選択します．ジョブ管理と生成結果の検証・署名・自動登録はCPUサーバが担当します．生成サービスがない場合でもContentsはそのまま利用できます．リモートプロセスの起動・停止は管理者が行い，Worker Managerは設けません．
 
@@ -93,4 +100,4 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 ## 現状と今後
 
-CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のプレビュー版はCPU上の模擬生成サービスによるHTTP統合試験を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．今回はソースのみのプレビュー版です．GPU実機検証後に正式版を検討します．GaussianArt・多視点再構築は今回の対象外です．
+CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のプレビュー版はCPU上の模擬生成サービスによるHTTP統合試験に加え，Web Viewer・コンテンツ編集・GaussianArt連携を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．今回はソースのみのプレビュー版です．GPU実機検証後に正式版を検討します．GaussianArt v0.1.0との連携を追加し，dev4-fix1の動作をユーザ環境で確認しました．静的SPZ生成・Docker・Quest連携の追加検証，UI改善，多視点再構築は今後の課題です．詳細：[GaussianArt連携](docs/GAUSSIANART-DEV4.md)．

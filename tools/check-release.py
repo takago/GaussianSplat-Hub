@@ -66,7 +66,39 @@ tests/test_server.py
 tests/test_unisharp.py
 tools/check-release.py
 tools/init-env.sh
-tools/verify-download.py'''.splitlines())
+tools/verify-download.py'''.splitlines()) | set('''
+.env.gaussianart.example
+compose.gaussianart.yaml
+docs/CONTENT-EDIT-DEV3.md
+docs/GAUSSIANART-DEV4.md
+docs/WEB-VIEWER-DEV1.md
+docs/WEB-VIEWER-DEV2.md
+server/content_edit.py
+server/web/.gitignore
+server/web/content-editor.js
+server/web/viewer-catalog.js
+server/web_viewer.py
+tests/test_content_edit.py
+tests/test_content_edit_jobs.py
+tests/test_gaussianart.py
+tests/test_web_viewer.py
+web-viewer/.gitignore
+web-viewer/build.py
+web-viewer/install.py
+web-viewer/package-lock.json
+web-viewer/package.json
+web-viewer/serve.py
+web-viewer/src/formats.js
+web-viewer/src/index.html
+web-viewer/src/main.js
+web-viewer/src/viewer.css
+web-viewer/tests/browser_smoke.py
+web-viewer/tests/catalog.test.mjs
+web-viewer/tests/catalog_browser_mock.py
+web-viewer/tests/content-edit.test.mjs
+web-viewer/tests/formats.test.mjs
+web-viewer/tests/test_serve.py
+'''.splitlines())
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -101,8 +133,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 101 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 101+ cases collected, no failures/errors')
+    if len(cases) < 144 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 144+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

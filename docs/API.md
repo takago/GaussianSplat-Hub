@@ -13,9 +13,10 @@ Bearer authentication for all content routes by default. `/health` and the manag
 | GET | /v1/{collection}/{id}/content | SPZ or GLB bytes |
 | GET | /v1/{collection}/{id}/camera | optional INRIA camera JSON |
 | GET | /v1/{collection}/{id}/thumbnail | optional PNG |
+| POST | /v1/{collection}/{id}/edit | Authenticated multipart metadata/category/thumbnail edit |
 | DELETE | /v1/{collection}/{id} | Delete catalogue and payload |
 
-Collection must be `scenes` or `objects`, ID is a UUID. Listing response `{items: [envelope,...], total, limit, offset}`. Upload returns 201. Uploads require Content-Length (not chunked) and a bounded multipart request; maximum body 272 MiB, model 256 MiB. Single active import; busy returns 503. All content downloads have Content-Length, SHA-256 ETag and attachment filenames. Byte-range/resume and conditional GET are not implemented. Names are display text, never storage paths. Assets have deterministic server filenames. Current revision is 1 for immutable records; replacing content creates a new UUID. Metadata editing and revision updates are deferred.
+Collection must be `scenes` or `objects`, ID is a UUID. Listing response `{items: [envelope,...], total, limit, offset}`. Upload returns 201. Uploads require Content-Length (not chunked) and a bounded multipart request; maximum body 272 MiB, model 256 MiB. Single active import; busy returns 503. All content downloads have Content-Length, SHA-256 ETag and attachment filenames. Byte-range/resume and conditional GET are not implemented. Names are display text, never storage paths. Assets have deterministic server filenames. Initial revision is 1. Metadata edits increment the revision and re-sign the manifest; geometry and UUID stay unchanged. Replacing geometry creates a new UUID. The old category endpoint returns 404 after a move.
 
 Envelope shape:
 
@@ -40,11 +41,13 @@ Envelope shape:
 
 Illustrative subset, not actual signed data. Full manifest also includes source format, description, tags, created_at, Viewer baseline, SH degree, optional camera/thumbnail info and animation metadata. Source SPZ is RUB, Viewer output RDF; GLB uses its native glTF frame. Asset roles are authoritative, not the original input filenames. Client should derive endpoints from the requested base URL, kind and UUID, not follow arbitrary URLs or redirects. When downloading a Scene, save the matching camera beside the model as `model.cameras.json`. Cache by server identity + UUID/revision + digest, in a separate directory per asset set. Verify manifest identity, signatures and hashes before atomic cache promotion.
 
-The management HTML consumes the same API. It displays the presence of a signature, not independent trust verification. Use the separate CLI or DotNet v0.2.0 Viewer for cryptographic verification.
+The edit endpoint accepts `revision`, `target_kind` (scene/object), `name`, `description`, `tags`, optional `thumbnail` or `remove_thumbnail` (not both). Stale revisions and newly duplicate names return 409. Old duplicates remain. A scene camera is hidden when moved to Object and restored on moving back. Thumbnail wire filename stays `thumbnail.png`; internal storage is content-addressed. A signed record cannot be silently downgraded while signing is disabled.
+
+The management HTML uses the same API. The browser Viewer checks hashes and signatures when Web Crypto is available; a key obtained from the same server is not independent trust verification. Use trusted HTTPS and independently verified keys with the CLI or DotNet Viewer.
 
 ## Optional generation (preview1)
 
-The content API and signed manifest remain unchanged. All new endpoints require the content server administrator key, even in public-read mode.
+Existing image jobs and the signed manifest schema remain compatible. All new endpoints require the content server administrator key, even in public-read mode.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -53,10 +56,12 @@ The content API and signed manifest remain unchanged. All new endpoints require 
 | POST | /v1/services/{id}/test | Authenticated capability and connectivity test |
 | DELETE | /v1/services/{id} | Remove registration; does not stop the remote service; reject active jobs |
 | GET | /v1/generators | Available registered services, `enabled`, `items` |
-| POST | /v1/jobs | Multipart `image`, `name`, `service_id` (UUID) plus model parameters, 202 |
+| POST | /v1/jobs | `name`, `service_id` and image/model parameters or text `prompt`, `quality`, optional `seed`; 202 |
 | GET | /v1/jobs | Job list (`limit`, `offset`) |
 | GET | /v1/jobs/{id} | Job state/result; result UUID equals local job UUID |
 | POST | /v1/jobs/{id}/cancel | Cancel local publication and request remote cancellation |
 | DELETE | /v1/jobs/{id} | Remove terminal history/input after remote cleanup; published model is retained |
 
 Service registrations are immutable; delete/re-register to change URL or key after active jobs finish. Connection status is a recent observed result, not proof of GPU or model readiness. `unknown` when no observation within 60 seconds. Input parameters are documented in [GENERATOR-API.md](GENERATOR-API.md). The content server forwards a local UUID as the remote job ID. Completed outputs are published under `/v1/scenes/{id}` or `/v1/objects/{id}`. The content server validates descriptors, bytes, SHA-256, format, and applicable count/SH/camera constraints before signing. There is no inbound `/internal/worker/` API anymore. See [GENERATORS.md](GENERATORS.md) for migration and deployment.
+
+GaussianArt v0.1.0 text models publish SPZ or animated GLB to Objects; see [integration](GAUSSIANART-DEV4.md). Prompts stay in authenticated job history, not the public manifest.

@@ -34,3 +34,4 @@ web-viewer/node_modules
 web-viewer/dist
 web-viewer/dist.tmp
 server/web/viewer-dist.tmp
+server/web/viewer-dist

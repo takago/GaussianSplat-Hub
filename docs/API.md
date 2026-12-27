@@ -41,3 +41,9 @@ Envelope shape:
 Illustrative subset, not actual signed data. Full manifest also includes source format, description, tags, created_at, Viewer baseline, SH degree, optional camera/thumbnail info and animation metadata. Source SPZ is RUB, Viewer output RDF; GLB uses its native glTF frame. Asset roles are authoritative, not the original input filenames. Client should derive endpoints from the requested base URL, kind and UUID, not follow arbitrary URLs or redirects. When downloading a Scene, save the matching camera beside the model as `model.cameras.json`. Cache by server identity + UUID/revision + digest, in a separate directory per asset set. Verify manifest identity, signatures and hashes before atomic cache promotion.
 
 The management HTML consumes the same API. It displays the presence of a signature, not independent trust verification. Use the separate CLI or DotNet v0.2.0 Viewer for cryptographic verification.
+
+## v0.2.0-dev2 additive generation API
+
+The content and manifest API above is unchanged. Admin-only `/v1/generators`
+and `/v1/jobs` provide asynchronous generation; independent worker credentials
+access `/internal/worker/…`. See [dev2 API and operational contract](IDOL-DEV2.md).

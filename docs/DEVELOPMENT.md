@@ -12,3 +12,15 @@ Local checks (Python 3.13):
 Before formal release: install pinned SPZ encoder, `bash publish.sh prepare` requires zero skipped tests; use actual `train.splat`, matching PLY/camera and 2 GaussianArt GLBs; check imported content with existing DotNet v0.1.9, visual and animation, transfer consistency, Docker persistent restart when available (deferred for this release; disclose it), public read/auth config, signed verification with independent client, browser import/search/download/delete; use a trusted HTTPS reverse proxy for LAN. Confirm package builds on target machine. Complete native Linux release gates; do not claim unperformed Docker or device tests.
 
 Viewer network client is implemented in DotNet v0.2.0; developer confirmed Linux server startup and Quest download/display. No independent report of every device security or cache scenario. Next development: evaluate Object quality in DotNet v0.2.1. Preserve core rendering and quality presets. Then independent Idol GPU worker and async generation jobs, then GaussianArt migration from existing C# sources and tests. Keep all generators in same server repo initially, independent runtime containers when needed; no generator scaffolding or arbitrary code execution. After successful migration, preserve both generated magic-circle GLB examples in DotNet before removing generation sources. No changes to current GaussianArt in this candidate.
+
+## v0.2.0-dev2
+
+Dev1 standalone generation preserved. Dev2 adds private persistent jobs, worker
+leases, heartbeat and cancellation, shared catalogue publication, explicit mock
+fixture worker, and Web generation/job tabs. In the local Python 3.13 test
+environment: 65 passed, 3 skipped (pinned official SPZ encoder absent),
+including 22 new job/worker cases and live loopback Uvicorn + independent mock
+worker success/cancellation. Exact downloaded payload and ES256 verification
+passed. Python compile, JavaScript syntax and Compose YAML parsing passed.
+No browser visual/interaction, CUDA, official SPZ encoder, Docker runtime or
+Quest display test here. See docs/IDOL-DEV2.md before deployment.

@@ -8,3 +8,4 @@ packaging
 numpy==2.3.5
 Pillow==12.3.0
 rembg[cpu]
+httpx==0.28.1

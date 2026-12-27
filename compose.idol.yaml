@@ -1,7 +1,13 @@
-# Opt-in standalone worker, no ports, no server data volume or admin keys.
+# Opt-in worker, no ports, no server data volume or admin keys.
 # Run with: docker compose -f compose.idol.yaml run --rm idol-worker ...
 services:
   idol-worker:
+    profiles: [idol]
+    command: [serve, --allow-insecure-http]
+    environment:
+      GS_WORKER_URL: ${GS_WORKER_URL:-http://server:8000}
+      GS_WORKER_TOKEN: ${GS_WORKER_TOKEN:-}
+    restart: unless-stopped
     build:
       context: .
       dockerfile: generators/idol/Dockerfile

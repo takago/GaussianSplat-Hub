@@ -11,3 +11,5 @@ docs
 
 .idol-venv
 idol-work
+data-dev2
+.env.*

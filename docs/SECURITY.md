@@ -16,3 +16,13 @@ python tools/verify-download.py envelope.json ./download --public-key trusted-se
 ```
 
 Explicit `--allow-unsigned` permits only absent signatures; an invalid signature is never accepted. This tool does not decode geometry and is not the Viewer client.
+
+## dev2 generation boundary
+
+GPU workers have an independent token, no signing key or direct catalogue DB
+access. Jobs and inputs remain admin-only, even for public content reads. Job
+lease and terminal status are checked again inside the catalogue commit; stale
+results cannot be published. Mock is explicitly opt-in and visibly labeled.
+See [IDOL-DEV2.md](IDOL-DEV2.md) for limits, retention, timeout and deployment
+constraints. Keep the worker token private, and use validated HTTPS outside
+an isolated development network.

@@ -1,4 +1,4 @@
-"""Standalone dev1 worker CLI. Durable asynchronous server jobs arrive in dev2."""
+"""Idol standalone generation and dev2 pull worker CLI."""
 import argparse
 import json
 import os
@@ -89,9 +89,12 @@ def main(argv=None):
     s.add_argument('--bg-model',choices=('u2net','isnet-general-use'),default='u2net')
     s.add_argument('--margin',type=float,default=.10);s.add_argument('--repeat',type=int,default=1)
     s.add_argument('--compare-ply',action='store_true')
+    from .service import add_args, run_args
+    add_args(sub.add_parser('serve',help='Run persistent server pull worker'))
     args=p.parse_args(argv)
     if args.command=='download':
         for path in snapshots(args.cache,download=True): print(path)
+    elif args.command=='serve': run_args(args)
     else: generate(args)
 
 if __name__=='__main__': main()

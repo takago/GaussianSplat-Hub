@@ -7,6 +7,8 @@ services:
       GS_API_KEY: ${GS_API_KEY:?Generate GS_API_KEY using tools/init-env.sh}
       GS_SIGNING: ${GS_SIGNING:-1}
       GS_PUBLIC_READ: ${GS_PUBLIC_READ:-0}
+      GS_WORKER_TOKEN: ${GS_WORKER_TOKEN:-}
+      GS_ENABLE_MOCK: ${GS_ENABLE_MOCK:-0}
     volumes:
       - gs_data:/data
     restart: unless-stopped

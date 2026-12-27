@@ -35,3 +35,7 @@ No GPU, generation workers, or arbitrary code execution in this version. Viewer 
 ## v0.2.0-dev1: standalone Idol generation
 
 An optional independent GPU CLI prepares a single image, uses pinned Idol snapshots with Diffusers 0.43.0, and exports validated SPZ v4 without intermediate PLY. Optional PLY parity and timing reports are included. Import generated output through the existing Object upload page. CPU API, database, signature and dependencies are unchanged; no job API or automatic registration yet. GPU inference and Docker remain unverified. See [Idol dev1](docs/IDOL-DEV1.md).
+
+## v0.2.0-dev2 (development)
+
+Adds asynchronous Idol jobs, an isolated pull worker, signed automatic Object registration, and Web generation/job management. A test-only mock worker returns an existing SPZ and exercises the same protocol without CUDA. See [dev2 setup and testing](docs/IDOL-DEV2.md). Actual GPU inference and Docker validation remain pending.

@@ -1,5 +1,7 @@
 # v0.2.0-dev2 — asynchronous Idol / mock generation
 
+> Historical development notes. dev4 replaces Pull deployment with the independent Generator API. Use [GENERATORS.md](GENERATORS.md) for current setup/commands; numeric, dependency and license notes below remain relevant.
+
 Baseline: v0.1.0 (`29a2818c6fb92649c95de808f5f2b54fb61ac06c`) plus the dev1 patch.
 The standalone dev1 `download` and `generate` commands remain. CPU-only server
 has no PyTorch, Diffusers, CUDA, or rembg dependency. The new `serve` subcommand

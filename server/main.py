@@ -6,47 +6,17 @@ import hashlib, hmac, importlib.util, io, json, os, secrets, shutil, sqlite3, su
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Query, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, PlainTextResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.exceptions import RequestValidationError
 from PIL import Image
-from starlette.datastructures import Headers
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from .config import Config
 from .formats import inspect_spz,inspect_glb,inspect_camera,FormatError,MAX_GLB,MAX_SPZ
 from .signing import Signer
 from .jobs import install_jobs
+from .http_util import BodyLimit, copy_upload
 
 WEB=Path(__file__).parent/'web'/'index.html'
 CHUNK=1024*1024
 
-class BodyLimit:
-    def __init__(self,app,limit,api_key,worker_token=""):
-        self.app=app;self.limit=limit;self.api_key=api_key;self.worker_token=worker_token
-    async def __call__(self,scope,receive,send):
-        if scope['type']!='http' or scope['method']!='POST':return await self.app(scope,receive,send)
-        h=Headers(scope=scope);length=h.get('content-length')
-        auth=h.get('authorization','').split(' ',1)
-        key=self.worker_token if scope['path'].startswith('/internal/worker/') else self.api_key
-        if not key or len(auth)!=2 or auth[0].lower()!='bearer' or not hmac.compare_digest(auth[1].encode(),key.encode()):
-            return await JSONResponse({'detail':'Valid Bearer API key required'},status_code=401,headers={'WWW-Authenticate':'Bearer'})(scope,receive,send)
-        # Deliberate MVP policy: require length on uploads; reverse proxy should cap bodies too.
-        if length is None or not length.isdecimal() or int(length)>self.limit:
-            return await JSONResponse({'detail':'Content-Length required and must be within upload limit'},status_code=413)(scope,receive,send)
-        seen=0
-        async def bounded():
-            nonlocal seen
-            msg=await receive();seen+=len(msg.get('body',b''))
-            if seen>self.limit:raise StarletteHTTPException(413,'Request exceeds upload limit')
-            return msg
-        await self.app(scope,bounded,send)
-
-
-def copy_upload(upload,path,limit):
-    n=0
-    with path.open('xb') as out:
-        while chunk:=upload.file.read(CHUNK):
-            n+=len(chunk)
-            if n>limit:raise HTTPException(413,'File exceeds upload limit')
-            out.write(chunk)
-    if not n:raise HTTPException(422,'Empty upload')
 
 def describe(path,media):
     with path.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
@@ -54,9 +24,6 @@ def describe(path,media):
 
 def create_app(config=None):
     cfg=config or Config.env()
-    if cfg.worker_token and (len(cfg.worker_token)<24 or hmac.compare_digest(cfg.worker_token.encode(),cfg.api_key.encode())):
-        raise RuntimeError('GS_WORKER_TOKEN must be distinct from GS_API_KEY and at least 24 characters')
-    if (cfg.enable_mock or cfg.enable_unisharp) and not cfg.worker_token:raise RuntimeError('Optional generation requires GS_WORKER_TOKEN')
     root=cfg.root;root.mkdir(parents=True,exist_ok=True,mode=0o700);store=root/'contents';store.mkdir(exist_ok=True);stage=root/'staging';stage.mkdir(exist_ok=True)
     db=root/'catalog.sqlite3';lock=threading.RLock();import_lock=threading.Lock()
     if cfg.signing and db.exists() and not (root/'signing-key.pem').exists():
@@ -68,7 +35,12 @@ def create_app(config=None):
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:
         c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)');c.commit()
-    app=FastAPI(title='GaussianSplat-Server',version='0.2.0-dev3',docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key,worker_token=cfg.worker_token)
+    app=FastAPI(title='GaussianSplat-Server',version='0.2.0-dev4',docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key)
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request,exc):
+        # FastAPI/Pydantic normally echo the invalid input, which can include
+        # the generator API secret on service registration.
+        return JSONResponse({'detail':[{'loc':list(e['loc']),'type':e['type'],'msg':'Invalid request field'} for e in exc.errors()]},status_code=422)
     bearer=HTTPBearer(auto_error=False)
     def authorize(cred:HTTPAuthorizationCredentials|None=Depends(bearer)):
         if cred is None or not hmac.compare_digest(cred.credentials.encode(),cfg.api_key.encode()):raise HTTPException(401,'Valid Bearer API key required',headers={'WWW-Authenticate':'Bearer'})
@@ -110,11 +82,11 @@ def create_app(config=None):
         except OSError:raise FormatError('Invalid thumbnail') from None
         p.unlink()
     @app.get('/health')
-    def health():return {'status':'ok','version':'0.2.0-dev3'}
+    def health():return {'status':'ok','version':'0.2.0-dev4'}
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
     def home():return HTMLResponse(WEB.read_text(),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
-    def info():return {'version':'0.2.0-dev3','viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
+    def info():return {'version':'0.2.0-dev4','viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])
     def public_key():
         if signer.pem is None:raise HTTPException(404,'Signing disabled')

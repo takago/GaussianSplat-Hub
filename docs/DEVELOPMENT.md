@@ -24,3 +24,10 @@ worker success/cancellation. Exact downloaded payload and ES256 verification
 passed. Python compile, JavaScript syntax and Compose YAML parsing passed.
 No browser visual/interaction, CUDA, official SPZ encoder, Docker runtime or
 Quest display test here. See docs/IDOL-DEV2.md before deployment.
+
+
+## v0.2.0-dev4 — independent optional generation APIs
+
+Baseline dev3 commit `ba6568f` (dev3 patch applied after dev1/dev2). Replace the inbound Pull protocol with registered outbound Generator API v1 connections. Existing upload and immutable publication remain shared; no Viewer code changes. Two separate Docker configurations and native API services, no process manager. See GENERATOR-API.md and GENERATORS.md. The new queue preserves completed legacy jobs, fails old unfinished Pull jobs during schema migration, and resumes accepted API jobs after CPU server restart using the same UUID. Generator results are ephemeral.
+
+Validation in Python 3.13: 96 passed, 4 skipped (official SPZ encoder unavailable). Includes previous content/attribute/PLY checks, new API idempotency, input validation, distinct keys, service registration, no secret echo, SHA-256 mismatch/redirect rejection, cancellation during download, DB/legacy migration, restart without resubmission, signed Scene camera, and real independent Uvicorn mock Object/Scene/cancel integration. An earlier child-process startup test exceeded its 2-second smoke-test timeout; changed the non-timeout test budget to 10 seconds, kept explicit timeout and cancellation tests; full suite passed. GPU inference, official SPZ encoding, browser interaction, Docker build/runtime, actual remote TLS and Quest playback not verified. Preview publication remains disabled pending review.

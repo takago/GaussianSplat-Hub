@@ -1,6 +1,6 @@
-# GaussianSplat-Server v0.1.0
+# GaussianSplat-Server v0.2.0-dev4
 
-SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.0のViewerと連携します．
+SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.1のViewerと連携します．
 
 ## すぐに試す（Docker Compose）
 
@@ -67,18 +67,25 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 詳細は [docs/SECURITY.md](docs/SECURITY.md)．オフライン検証CLI `tools/verify-download.py` もあります．
 
+## オプションの生成サービス（試験的機能）
+
+**サーバ本体はGPU不要です．** モデルの登録・検索・署名・配信だけを行う場合，生成サービスの導入は必要ありません．
+
+| 生成サービス | 用途 | 実行環境 |
+|---|---|---|
+| Idol | 単一画像 → Object / SPZ v4 | 独立GPUサービス |
+| UniSHARP | 通常写真・360°ERP → Scene / SPZ v4 | 独立GPUサービス・非商用 |
+| Mock | 既存SPZによる通信・登録試験 | CPU・開発専用 |
+
+生成サービスはそれぞれ独立したDockerfileとCompose設定を使用し，同一ホストまたは別ホストで起動できます．Web管理画面の **Services** で接続先・モデル・生成サービス専用APIキーを登録し，Generateで選択します．ジョブ管理と生成結果の検証・署名・自動登録はCPUサーバが担当します．生成サービスがない場合でもContentsはそのまま利用できます．リモートプロセスの起動・停止は管理者が行い，Worker Managerは設けません．
+
+- [生成サービスの導入・試験手順（dev4）](docs/GENERATORS.md)
+- [共通Generator API v1仕様](docs/GENERATOR-API.md)
+- [Idol単体生成・モデル固定・属性変換](docs/IDOL-DEV1.md)
+- [UniSHARPのライセンス・座標系・変換仕様](docs/UNISHARP-DEV3.md)（旧Pull方式の起動手順は廃止）
+
+旧dev2/dev3ワーカーは更新前に停止してください．既存の登録済みモデル・署名秘密鍵・データベース・`.env`は維持します．旧方式の未完了ジョブは失敗として残り，再投入が必要です．生成サービスの接続先は新規登録してください．
+
 ## 現状と今後
 
-Linuxでの直接起動とQuestからのモデル取得・表示をユーザ環境で確認しました．公式SPZ Pythonエンコーダーによる実変換試験は公開前に実行してください．Dockerは今回検証保留です．Viewer連携はDotNet v0.2.0に実装されています．詳細は[公開前チェック](docs/RELEASE-CHECK.md)を参照してください．Idol，GaussianArt，Reconstruction，非同期生成ジョブは次段階です．DotNet側の既存GaussianArtソースは移管完了まで維持します．
-
-## 開発版 v0.2.0-dev1：Idol単体生成
-
-既存のCPUサーバを変更せず，独立したGPU環境で画像からSPZ v4を生成するCLIを追加しました．Diffusers 0.43.0，固定したIdolコード・ウェイト，背景除去，直接SPZ変換，任意のPLY比較と測定に対応する開発候補です．生成したSPZは既存のWeb管理画面からObjectとして登録できます．非同期ジョブ・自動登録・生成UIは次段階です．GPU推論とDockerの実動作は未検証です．手順は [Idol dev1](docs/IDOL-DEV1.md) を参照してください．
-
-## v0.2.0-dev2（開発版）
-
-Idolの非同期生成ジョブ・独立ワーカー・自動登録・Web生成画面を追加しました．GPUなしでも既存SPZを返す明示的なMockで通信，署名，配信経路を確認できます．詳細は [dev2試験・運用手順](docs/IDOL-DEV2.md)．GPU実推論とDocker実機試験は未実施です．
-
-## 開発版 v0.2.0-dev3（Scene生成）
-
-IdolによるObject生成に加え，UniSHARPによる単一画像／360度ERPからのScene生成を試験的に追加しました．GPUなしでMock Sceneによる登録・署名・配信を確認できます．実推論・SPZ実変換・Dockerは未検証です．UniSHARPはCC BY-NC 4.0の非商用オプションで，既定では無効です．詳しくは [UNISHARP-DEV3.md](docs/UNISHARP-DEV3.md) を参照してください．
+CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のdev4はCPU上の模擬生成サービスによるHTTP統合試験を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．公開はまだ行わず，実機確認と公開前整理を経てプレビュー版を用意します．GaussianArt・多視点再構築は今回の対象外です．

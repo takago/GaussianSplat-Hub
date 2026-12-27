@@ -1,6 +1,6 @@
-# GaussianSplat-Server v0.1.0
+# GaussianSplat-Server v0.2.0-dev4
 
-CPU-only content server for GaussianSplat-DotNet v0.2.0 (model-format baseline v0.1.9). Import compatible static SPZ v4 and self-contained Gaussian GLB, convert RDF binary 3DGS PLY / 32-byte SPLAT with the pinned official SPZ encoder, catalogue, search and serve immutable assets. Optional JWS ES256 manifests; no custom model format. Animated GLB bytes are preserved.
+CPU-only content server for GaussianSplat-DotNet v0.2.1 (model-format baseline v0.1.9). Import compatible static SPZ v4 and self-contained Gaussian GLB, convert RDF binary 3DGS PLY / 32-byte SPLAT with the pinned official SPZ encoder, catalogue, search and serve immutable assets. Optional JWS ES256 manifests; no custom model format. Animated GLB bytes are preserved.
 
 [日本語の導入・運用ガイド](README.ja.md)
 
@@ -30,16 +30,15 @@ For a native Linux development environment: Python 3.12–3.13, system libzstd, 
 - [Security and signing](docs/SECURITY.md)
 - [Development plan and verification](docs/DEVELOPMENT.md)
 
-No GPU, generation workers, or arbitrary code execution in this version. Viewer networking is in the companion DotNet v0.2.0. Keep DotNet's GaussianArt sources intact until migration is validated. One process/worker only, backed by SQLite and a local data volume.
+The content server needs no GPU, PyTorch, Diffusers or generation services. One process backed by SQLite and a local data volume. Existing SPZ/GLB delivery and ES256 manifests are unchanged.
 
-## v0.2.0-dev1: standalone Idol generation
+## Optional generation (experimental)
 
-An optional independent GPU CLI prepares a single image, uses pinned Idol snapshots with Diffusers 0.43.0, and exports validated SPZ v4 without intermediate PLY. Optional PLY parity and timing reports are included. Import generated output through the existing Object upload page. CPU API, database, signature and dependencies are unchanged; no job API or automatic registration yet. GPU inference and Docker remain unverified. See [Idol dev1](docs/IDOL-DEV1.md).
+Idol (Object) and UniSHARP (Scene, non-commercial) run as **independent Generator API v1 services**, either locally or on remote GPU hosts. Each has its own Dockerfile, Compose configuration and API key. Start only the services you need; then register their HTTP(S) origins, model IDs and dedicated keys in the content server's **Services** tab. Generate selects a registered service; completed SPZ models are validated, signed and registered automatically. The server has no remote process-control API and does not need any generators for normal upload/download.
 
-## v0.2.0-dev2 (development)
+- [Generator API v1 specification](docs/GENERATOR-API.md)
+- [Optional services: setup, migration, GPU-free mock test, native and Docker](docs/GENERATORS.md)
+- [Idol standalone inference, pins and conversion](docs/IDOL-DEV1.md)
+- [UniSHARP provenance and coordinate/export notes](docs/UNISHARP-DEV3.md) (historical deployment commands superseded)
 
-Adds asynchronous Idol jobs, an isolated pull worker, signed automatic Object registration, and Web generation/job management. A test-only mock worker returns an existing SPZ and exercises the same protocol without CUDA. See [dev2 setup and testing](docs/IDOL-DEV2.md). Actual GPU inference and Docker validation remain pending.
-
-## Experimental v0.2.0-dev3 Scene generation
-
-Optional non-commercial UniSHARP (perspective and 360-degree ERP input) and CPU-only Mock Scene share the job queue. See [UNISHARP-DEV3.md](docs/UNISHARP-DEV3.md) for license, separate worker setup, mock testing and GPU/Docker release gates. Real model inference and conversion remain unverified.
+The legacy dev2/dev3 Pull protocol is removed; stop old workers before upgrading. Existing content, database and signing key are retained. In-flight legacy generation jobs are marked failed; submit them again to a registered service. Real Idol/UniSHARP inference, actual SPZ encoder parity and Docker deployment remain unverified. Mock results are explicitly labeled, never real reconstruction. Keep GaussianArt sources intact until a future migration. This is a development build, not a production-ready release.

@@ -9,12 +9,14 @@ ENV PATH=/opt/venv/bin:$PATH CUDA_HOME=/usr/local/cuda PYTHONUNBUFFERED=1 PYTHON
 RUN git clone https://github.com/Insta360-Research-Team/UniSHARP.git /opt/UniSHARP && git -C /opt/UniSHARP checkout --detach 5263322553d3e6eff405976dc900bc5de36b7ba8 && git clone https://github.com/lpiccinelli-eth/UniK3D.git /opt/UniSHARP/UniK3D && git -C /opt/UniSHARP/UniK3D checkout --detach 29f7862f3c3ee79c53ef0153dfc901ce511df575
 COPY generators/unisharp/constraints.txt /tmp/constraints.txt
 COPY requirements-convert.txt /tmp/spz.txt
-RUN pip install --no-cache-dir torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 xformers==0.0.32.post2 --index-url https://download.pytorch.org/whl/cu128 && pip install --no-cache-dir -c /tmp/constraints.txt -r /opt/UniSHARP/requirements.txt -r /opt/UniSHARP/UniK3D/requirements.txt -r /tmp/spz.txt httpx==0.28.1 && pip check
+COPY requirements-generator-api.txt /tmp/api.txt
+RUN pip install --no-cache-dir torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 xformers==0.0.32.post2 --index-url https://download.pytorch.org/whl/cu128 && pip install --no-cache-dir -c /tmp/constraints.txt -r /opt/UniSHARP/requirements.txt -r /opt/UniSHARP/UniK3D/requirements.txt -r /tmp/spz.txt -r /tmp/api.txt httpx==0.28.1 && pip check
 RUN groupadd -g 10001 gsworker && useradd -u 10001 -g gsworker -m gsworker && mkdir -p /opt/UniSHARP/checkpoints /opt/UniSHARP/UniK3D/checkpoints /cache && chown -R gsworker:gsworker /opt/UniSHARP /cache
 WORKDIR /app
 COPY generators ./generators
-COPY server/__init__.py server/formats.py server/convert.py ./server/
+COPY server/__init__.py server/formats.py server/convert.py server/http_util.py server/generator_protocol.py ./server/
 ENV HF_HOME=/cache/hf TORCH_HOME=/cache/torch XDG_CACHE_HOME=/cache
 USER gsworker
 ENTRYPOINT ["python","-m","generators.idol.worker","serve","--generator","unisharp","--unisharp-root","/opt/UniSHARP","--checkpoint","/weights/pretained_model.pt","--accept-unisharp-noncommercial"]
-CMD ["--allow-insecure-http"]
+EXPOSE 8102
+CMD ["--host","0.0.0.0","--port","8102"]

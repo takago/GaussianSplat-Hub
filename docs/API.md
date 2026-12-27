@@ -1,6 +1,6 @@
 # API v1
 
-Bearer authentication for all content routes by default. `/health` and the management HTML are public. With `GS_PUBLIC_READ=1`, GET routes under `/v1` can be anonymous, while upload/delete always need the API key. Errors use HTTP status codes with a `detail` field. Clients must handle 401, 404, 413, 415, 422, 503 and transport errors.
+Bearer authentication for all content routes by default. `/health` and the management HTML are public. With `GS_PUBLIC_READ=1`, content GET routes under `/v1` can be anonymous (generation and service management always require administrator authentication), while upload/delete always need the API key. Errors use HTTP status codes with a `detail` field. Clients must handle 401, 404, 413, 415, 422, 503 and transport errors.
 
 | Method | Path | Meaning |
 |---|---|---|
@@ -42,12 +42,21 @@ Illustrative subset, not actual signed data. Full manifest also includes source 
 
 The management HTML consumes the same API. It displays the presence of a signature, not independent trust verification. Use the separate CLI or DotNet v0.2.0 Viewer for cryptographic verification.
 
-## v0.2.0-dev2 additive generation API
+## Optional generation (dev4)
 
-The content and manifest API above is unchanged. Admin-only `/v1/generators`
-and `/v1/jobs` provide asynchronous generation; independent worker credentials
-access `/internal/worker/…`. See [dev2 API and operational contract](IDOL-DEV2.md).
+The content API and signed manifest remain unchanged. All new endpoints require the content server administrator key, even in public-read mode.
 
-### v0.2.0-dev3 Scene jobs (experimental)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | /v1/services | Registered service metadata (never returns API keys) |
+| POST | /v1/services | Register JSON `name`, `url` (HTTP(S) origin), `model`, `api_key`, optional `allow_http`, `accept_noncommercial` |
+| POST | /v1/services/{id}/test | Authenticated capability and connectivity test |
+| DELETE | /v1/services/{id} | Remove registration; does not stop the remote service; reject active jobs |
+| GET | /v1/generators | Available registered services, `enabled`, `items` |
+| POST | /v1/jobs | Multipart `image`, `name`, `service_id` (UUID) plus model parameters, 202 |
+| GET | /v1/jobs | Job list (`limit`, `offset`) |
+| GET | /v1/jobs/{id} | Job state/result; result UUID equals local job UUID |
+| POST | /v1/jobs/{id}/cancel | Cancel local publication and request remote cancellation |
+| DELETE | /v1/jobs/{id} | Remove terminal history/input after remote cleanup; published model is retained |
 
-`GET /v1/generators` adds `kind` (`scene` / `object`) to each item. With `GS_ENABLE_UNISHARP=1`, generator `unisharp` is offered; `GS_ENABLE_MOCK=1` adds `mock-scene` alongside the existing Object mock. `POST /v1/jobs` uses the same `image`, `name`, `generator` multipart fields, plus `projection=perspective|panorama` for Scene (default perspective). Scene ignores Idol-only parameters. ERP input must be 2:1 after EXIF orientation; the worker requires opacity. Completed Scene job result has `kind: "scene"` and is accessible using `/v1/scenes/{id}` and normal asset endpoints. Worker result multipart accepts an optional `camera` field for Scene only, validated and signed like existing camera uploads. Old Object jobs and params remain unchanged. See [UNISHARP-DEV3.md](UNISHARP-DEV3.md).
+Service registrations are immutable; delete/re-register to change URL or key after active jobs finish. Connection status is a recent observed result, not proof of GPU or model readiness. `unknown` when no observation within 60 seconds. Input parameters are documented in [GENERATOR-API.md](GENERATOR-API.md). The content server forwards a local UUID as the remote job ID. Completed outputs are published under `/v1/scenes/{id}` or `/v1/objects/{id}`. The content server validates descriptors, bytes, SHA-256, format, and applicable count/SH/camera constraints before signing. There is no inbound `/internal/worker/` API anymore. See [GENERATORS.md](GENERATORS.md) for migration and deployment.

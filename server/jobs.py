@@ -1,203 +1,298 @@
-"""Durable, single-server pull queue. Worker credentials never grant catalogue access."""
-from contextlib import closing
+"""Durable content-server jobs, dispatched to optional standalone generators.
+
+Single content-server process; no worker-facing inbound API. Remote IDs equal
+local UUIDs. Catalogue publication and local completion share a transaction.
+"""
+from contextlib import asynccontextmanager, closing
+import hmac
+import json
+import logging
+import shutil
+import tempfile
+import threading
+import time
+import uuid
 from pathlib import Path
-import hmac, json, math, secrets, shutil, tempfile, time, uuid, warnings
-from fastapi import Depends, File, Form, Header, HTTPException, UploadFile, Query
-from fastapi.responses import FileResponse
+import httpx
+from fastapi import Depends, File, Form, HTTPException, UploadFile, Query
 from pydantic import BaseModel, Field
 from PIL import Image
-from .formats import inspect_spz, inspect_camera, FormatError, MAX_SPZ
+from .formats import inspect_spz, inspect_camera, FormatError
+from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, MODELS, MOCKS,
+                                 PHASES, TERMINAL, parameters, validate_image)
+from .generator_client import GeneratorClient, ProtocolError, validate_origin, validate_key
 
-MAX_INPUT=32*1024**2
-MAX_PIXELS=32_000_000
-MAX_JOBS=100
-MAX_PENDING=16
-PHASES=('preparing','loading','generating','encoding','registering')
-TERMINAL=('completed','failed','cancelled')
-SCENE_GENERATORS=('unisharp','mock-scene')
-MOCK_GENERATORS=('mock','mock-scene')
+LOG=logging.getLogger('gs-dispatch')
 
-def collection(generator):
-    return 'scenes' if generator in SCENE_GENERATORS else 'objects'
 
-class Claim(BaseModel):
-    generator:str=Field(max_length=16)
-
-class Update(BaseModel):
-    phase:str=Field(max_length=32)
-
-class Failure(BaseModel):
-    code:str=Field(max_length=64)
+class ServiceRegistration(BaseModel):
+    name:str=Field(min_length=1,max_length=100)
+    url:str=Field(max_length=512)
+    model:str=Field(max_length=32)
+    api_key:str=Field(min_length=24,max_length=512)
+    allow_http:bool=False
+    accept_noncommercial:bool=False
 
 
 def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish):
     root=cfg.root/'jobs';root.mkdir(exist_ok=True,mode=0o700)
-    if not 10<=cfg.job_lease_seconds<=600 or cfg.job_timeout_seconds<cfg.job_lease_seconds:
-        raise RuntimeError('Invalid job lease or timeout')
+    if not 10<=cfg.job_timeout_seconds<=86400:raise RuntimeError('Invalid job timeout')
     with closing(connect()) as c:
         c.execute('''CREATE TABLE IF NOT EXISTS jobs (
             id TEXT PRIMARY KEY, generator TEXT NOT NULL, name TEXT NOT NULL,
             params TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, lease TEXT,
             lease_until REAL, deadline REAL, error TEXT, result_count INTEGER)''')
-        c.execute('CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(generator,status,created)')
-        # Never resume a potentially still-running GPU operation after server restart.
-        c.execute("UPDATE jobs SET status='failed',phase='failed',error='server_restarted',lease=NULL,updated=? WHERE status='running'",(time.time(),));c.commit()
-    seen={}
-    def enabled():
-        if not cfg.worker_token:raise HTTPException(503,'Generation disabled; configure GS_WORKER_TOKEN')
-    def worker_auth(authorization:str=Header('')):
-        a=authorization.split(' ',1)
-        if not cfg.worker_token or len(a)!=2 or a[0].lower()!='bearer' or not hmac.compare_digest(a[1].encode(),cfg.worker_token.encode()):
-            raise HTTPException(401,'Worker authentication required')
-    def available_generators():
-        return ['idol']+(['mock','mock-scene'] if cfg.enable_mock else [])+(['unisharp'] if cfg.enable_unisharp else [])
-    def generator_ok(g):
-        if g not in available_generators():raise HTTPException(422,'Generator unavailable')
-    def expire(c):
-        now=time.time()
-        c.execute("UPDATE jobs SET status='failed',phase='failed',error='worker_timeout',lease=NULL,updated=? WHERE status='running' AND (lease_until<=? OR deadline<=?)",(now,now,now))
+        cols={r[1] for r in c.execute('PRAGMA table_info(jobs)')}
+        for name,kind in [('service_id','TEXT'),('remote_accepted','INTEGER NOT NULL DEFAULT 0'),('cleanup','INTEGER NOT NULL DEFAULT 0')]:
+            if name not in cols:c.execute(f'ALTER TABLE jobs ADD COLUMN {name} {kind}')
+        c.execute('''CREATE TABLE IF NOT EXISTS generation_services (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
+            model TEXT NOT NULL, api_key TEXT NOT NULL, allow_http INTEGER NOT NULL,
+            UNIQUE(url,model))''')
+        c.execute('CREATE INDEX IF NOT EXISTS jobs_dispatch ON jobs(service_id,status,created)')
+        # Pull-era leases cannot be resumed by the new protocol. Preserve records
+        # and published content, including signed manifests, unchanged.
+        c.execute("UPDATE jobs SET status='failed',phase='failed',error='legacy_pull_job',lease=NULL,updated=? WHERE service_id IS NULL AND status IN ('queued','running')",(time.time(),));c.commit()
+    if (cfg.root/'catalog.sqlite3').exists():
+        # The catalogue now also contains generator credentials. Parent volume
+        # must be private; ensure DB and SQLite sidecars aren't world readable.
+        for suffix in ('','-wal','-shm'):
+            p=cfg.root/('catalog.sqlite3'+suffix)
+            if p.exists():p.chmod(0o600)
+    seen={};seen_lock=threading.Lock();wake=threading.Event();stop=threading.Event();dispatch_lock=threading.Lock()
+
     def get(c,id):
         r=c.execute('SELECT * FROM jobs WHERE id=?',(str(id),)).fetchone()
         if r is None:raise HTTPException(404,'Job not found')
         return r
-    def active(c,id,lease):
-        r=get(c,id);now=time.time()
-        if r['status']!='running' or not r['lease'] or not hmac.compare_digest(r['lease'].encode(),lease.encode()) or min(r['lease_until'],r['deadline'])<=now:
-            raise HTTPException(409,'Job lease no longer active')
+    def get_service(c,id):
+        r=c.execute('SELECT * FROM generation_services WHERE id=?',(str(id),)).fetchone()
+        if r is None:raise HTTPException(404,'Generation service not found')
         return r
     def public(r):
-        return {'id':r['id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
+        return {'id':r['id'],'service_id':r['service_id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
                 'status':r['status'],'phase':r['phase'],'created_at':r['created'],'updated_at':r['updated'],'error':r['error'],
-                'result':{'id':r['id'],'kind':collection(r['generator'])[:-1],'format':'spz','gaussian_count':r['result_count']} if r['status']=='completed' else None}
-    def read_state(id):
+                'result':{'id':r['id'],'kind':MODELS[r['generator']],'format':'spz','gaussian_count':r['result_count']} if r['status']=='completed' else None}
+    def service_public(r):
+        with seen_lock:status,last=seen.get(r['id'],('unknown',0))
+        if time.monotonic()-last>60:status='unknown'
+        return {'id':r['id'],'name':r['name'],'url':r['url'],'model':r['model'],'kind':MODELS[r['model']],
+                'mock':r['model'] in MOCKS,'noncommercial':r['model']=='unisharp','allow_http':bool(r['allow_http']),
+                'online':status=='online','connection':status}
+    def observe(id,status):
+        with seen_lock:seen[id]=(status,time.monotonic())
+    def client(s):return GeneratorClient(s['url'],s['api_key'],bool(s['allow_http']))
+    def finish_error(id,code):
         with closing(connect()) as c:
-            expire(c);c.commit();return get(c,id)
-    def touch(c,id,lease,phase=None):
-        r=active(c,id,lease);now=time.time();seen[r['generator']]=now
-        # Heartbeats never move progress backwards.
-        current=r['phase'];next_phase=phase if phase in PHASES and PHASES.index(phase)>=PHASES.index(current) else current
-        c.execute('UPDATE jobs SET phase=?,updated=?,lease_until=? WHERE id=?',(next_phase,now,min(now+cfg.job_lease_seconds,r['deadline']),str(id)))
+            c.execute("UPDATE jobs SET status='failed',phase='failed',error=?,updated=?,cleanup=CASE WHEN status='running' THEN 1 ELSE cleanup END WHERE id=? AND status IN ('queued','running')",(code,time.time(),id));c.commit()
+    def check_active(c,id):
+        r=get(c,id)
+        if r['status']!='running' or r['deadline']<=time.time():raise HTTPException(409,'Job no longer active')
         return r
+    def cleanup(r,remote):
+        try:
+            state=remote.status(r['id'])
+            if state.get('status') not in TERMINAL:
+                remote.cancel(r['id']);return
+            remote.delete(r['id'])
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code!=404:raise
+        with closing(connect()) as c:
+            c.execute('UPDATE jobs SET cleanup=0 WHERE id=?',(r['id'],));c.commit()
+    def register_result(r,state,remote):
+        desc=state.get('result')
+        if not isinstance(desc,dict) or desc.get('kind')!=MODELS[r['generator']] or desc.get('format')!='spz':raise ProtocolError('Wrong result kind or format')
+        files=desc.get('files')
+        if not isinstance(files,dict) or 'content' not in files or set(files)-set(ASSETS):raise ProtocolError('Unexpected assets')
+        locked=False
+        try:
+            with tempfile.TemporaryDirectory(dir=stage,prefix='generated-') as tmp:
+                work=Path(tmp)
+                for role,descriptor in files.items():
+                    if not isinstance(descriptor,dict):raise ProtocolError('Invalid asset descriptor')
+                    remote.download(r['id'],role,descriptor,work/ASSETS[role][0])
+                if not import_lock.acquire(blocking=False):return
+                locked=True
+                meta=inspect_spz(work/'model.spz');count=meta['gaussian_count'];g=r['generator'];mock=g in MOCKS
+                if type(desc.get('gaussian_count')) is not int or count!=desc['gaussian_count']:raise FormatError('Count mismatch')
+                if g=='idol' and (count!=json.loads(r['params'])['gaussians'] or meta['sh_degree']!=0):raise FormatError('Idol output count or SH degree mismatch')
+                if g=='unisharp' and meta['sh_degree']!=0:raise FormatError('UniSHARP output must be SH0')
+                if 'camera' in files:
+                    if MODELS[g]!='scene':raise FormatError('Camera requires Scene')
+                    meta['camera_count']=inspect_camera(work/'model.cameras.json')
+                if 'thumbnail' in files:
+                    # Normalize untrusted remote thumbnails exactly as regular imports.
+                    source=work/'thumbnail.png';source.rename(work/'remote-thumbnail')
+                    with (work/'remote-thumbnail').open('rb') as f:thumbnail_upload(UploadFile(f,filename='thumbnail.png'),work)
+                    (work/'remote-thumbnail').unlink()
+                name=('[MOCK] '+r['name'])[:200] if mock else r['name']
+                description='TEST ONLY: pre-existing SPZ fixture, not generated from input.' if mock else ('Generated by Idol.' if g=='idol' else 'Generated by UniSHARP (Insta360 Research; CC BY-NC 4.0 model). Source-centered RDF; camera is a virtual reference, not calibration. https://github.com/Insta360-Research-Team/UniSHARP')
+                if 'thumbnail' in files and not mock:description+=' Thumbnail is the prepared input, not a rendered view.'
+                manifest=build_manifest(work,r['id'],MODELS[g]+'s',name,description,'mock,test-only' if mock else g+',generated','.spz',meta)
+                def commit(c):
+                    check_active(c,r['id'])
+                    c.execute("UPDATE jobs SET status='completed',phase='completed',result_count=?,updated=?,cleanup=1 WHERE id=?",(count,time.time(),r['id']))
+                publish(work,manifest,commit)
+        finally:
+            if locked:import_lock.release()
+    def process(r,s):
+        id=r['id']
+        try:
+            with client(s) as remote:
+                if r['status'] in TERMINAL:
+                    cleanup(r,remote);return
+                # Check again after cancellation or service deletion while waiting
+                # on an earlier cleanup request. Publication rechecks transactionally.
+                with closing(connect()) as c:
+                    current=get(c,id)
+                    if current['status']!='running':return
+                if r['generator'] in MOCKS and not cfg.enable_mock:finish_error(id,'mock_disabled');return
+                if r['deadline']<=time.time():finish_error(id,'generation_timeout');return
+                if not r['remote_accepted']:
+                    remote.probe(r['generator'])
+                    state=remote.submit(id,r['generator'],json.loads(r['params']),root/id/'input.image')
+                    if state.get('id')!=id or state.get('model')!=r['generator']:raise ProtocolError('Mismatched job identity')
+                    with closing(connect()) as c:
+                        c.execute('UPDATE jobs SET remote_accepted=1 WHERE id=?',(id,));c.commit()
+                else:state=remote.status(id)
+                observe(s['id'],'online')
+                if state.get('id')!=id or state.get('model')!=r['generator']:raise ProtocolError('Mismatched job identity')
+                status=state.get('status');phase=state.get('phase')
+                if status=='completed':
+                    with closing(connect()) as c:
+                        c.execute("UPDATE jobs SET phase='registering',updated=? WHERE id=? AND status='running'",(time.time(),id));c.commit()
+                    register_result(r,state,remote)
+                elif status in ('queued','running') and phase in PHASES:
+                    with closing(connect()) as c:
+                        c.execute("UPDATE jobs SET phase=?,updated=? WHERE id=? AND status='running'",(phase,time.time(),id));c.commit()
+                elif status in ('failed','cancelled'):finish_error(id,'remote_'+status)
+                else:raise ProtocolError('Invalid remote state')
+        except httpx.HTTPStatusError as e:
+            code=e.response.status_code
+            observe(s['id'],'error')
+            if code==404 and r['remote_accepted']:finish_error(id,'remote_job_lost')
+            elif code in (400,401,403,404,409,413,415,422) or 300<=code<400:finish_error(id,'remote_rejected')
+            # Busy or transient server errors retry the same UUID until timeout.
+        except httpx.HTTPError:observe(s['id'],'offline')
+        except (ProtocolError,FormatError,ValueError,KeyError,TypeError,IndexError,OverflowError,Image.DecompressionBombError):
+            observe(s['id'],'error');finish_error(id,'invalid_remote_result')
+        except HTTPException as e:
+            if e.status_code!=409:finish_error(id,'registration_failed')
+        except Exception:
+            LOG.exception('Generation dispatch failed for %s',id);finish_error(id,'dispatch_failed')
+    def dispatch_once():
+        if not dispatch_lock.acquire(blocking=False):return
+        try:
+            with closing(connect()) as c:
+                # Bound queue residence as well as active processing. An offline
+                # service never blocks catalogue operations or other job admission.
+                c.execute("UPDATE jobs SET status='failed',phase='failed',error='queue_timeout',updated=? WHERE status='queued' AND created<?",(time.time(),time.time()-cfg.job_timeout_seconds));c.commit()
+                services=c.execute('SELECT * FROM generation_services ORDER BY id').fetchall()
+            for s in services:
+                if stop.is_set():break
+                with closing(connect()) as c:
+                    c.execute('BEGIN IMMEDIATE')
+                    # One active job per registered service. Independent services
+                    # may generate concurrently; no network I/O inside transaction.
+                    r=c.execute("SELECT * FROM jobs WHERE service_id=? AND status='running' ORDER BY created LIMIT 1",(s['id'],)).fetchone()
+                    if r is None:
+                        r=c.execute("SELECT * FROM jobs WHERE service_id=? AND status='queued' ORDER BY created,id LIMIT 1",(s['id'],)).fetchone()
+                        if r:
+                            now=time.time();c.execute("UPDATE jobs SET status='running',phase='preparing',deadline=?,updated=? WHERE id=?",(now+cfg.job_timeout_seconds,now,r['id']));r=get(c,r['id'])
+                    pending=c.execute('SELECT * FROM jobs WHERE service_id=? AND cleanup=1 ORDER BY updated LIMIT 1',(s['id'],)).fetchone();c.commit()
+                if pending:process(pending,s)
+                if r:process(r,s)
+        finally:dispatch_lock.release()
+    app.state.dispatch_once=dispatch_once
+    prior_lifespan=app.router.lifespan_context
+    @asynccontextmanager
+    async def lifespan(app):
+        def loop():
+            while not stop.is_set():
+                try:dispatch_once()
+                except Exception:LOG.exception('Dispatcher iteration failed')
+                wake.wait(1);wake.clear()
+        async with prior_lifespan(app):
+            thread=threading.Thread(target=loop,name='gs-dispatch',daemon=True);thread.start()
+            try:yield
+            finally:stop.set();wake.set();thread.join(timeout=3)
+    app.router.lifespan_context=lifespan
 
+    @app.get('/v1/services',dependencies=[Depends(authorize)])
+    def services():
+        with closing(connect()) as c:return {'items':[service_public(r) for r in c.execute('SELECT * FROM generation_services ORDER BY name,id')]}
+    @app.post('/v1/services',status_code=201,dependencies=[Depends(authorize)])
+    def add_service(req:ServiceRegistration):
+        if req.model not in MODELS or req.model in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Unsupported or disabled generator')
+        if req.model=='unisharp' and not req.accept_noncommercial:raise HTTPException(422,'Accept UniSHARP non-commercial license first')
+        try:url=validate_origin(req.url,req.allow_http);key=validate_key(req.api_key)
+        except ValueError as e:raise HTTPException(422,str(e)) from None
+        if not req.name.strip() or hmac.compare_digest(key.encode(),cfg.api_key.encode()):raise HTTPException(422,'Use distinct generator key and nonblank name')
+        with closing(connect()) as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT count(*) FROM generation_services').fetchone()[0]>=16:raise HTTPException(429,'Too many generation services')
+            if c.execute('SELECT 1 FROM generation_services WHERE url=? AND model=?',(url,req.model)).fetchone():raise HTTPException(409,'Service already registered')
+            id=str(uuid.uuid4());c.execute('INSERT INTO generation_services VALUES (?,?,?,?,?,?)',(id,req.name.strip(),url,req.model,key,int(req.allow_http)));c.commit();return service_public(get_service(c,id))
+    @app.post('/v1/services/{id}/test',dependencies=[Depends(authorize)])
+    def test_service(id:uuid.UUID):
+        with closing(connect()) as c:s=get_service(c,id)
+        try:
+            with client(s) as remote:remote.probe(s['model'])
+            observe(str(id),'online')
+        except httpx.HTTPError:observe(str(id),'offline')
+        except (ProtocolError,ValueError):observe(str(id),'error')
+        return service_public(s)
+    @app.delete('/v1/services/{id}',dependencies=[Depends(authorize)])
+    def delete_service(id:uuid.UUID):
+        with closing(connect()) as c:
+            c.execute('BEGIN IMMEDIATE');get_service(c,id)
+            if c.execute("SELECT 1 FROM jobs WHERE service_id=? AND status IN ('queued','running')",(str(id),)).fetchone():raise HTTPException(409,'Cancel active jobs before deleting service')
+            c.execute('DELETE FROM generation_services WHERE id=?',(str(id),));c.execute('UPDATE jobs SET cleanup=0 WHERE service_id=?',(str(id),));c.commit()
+        with seen_lock:seen.pop(str(id),None)
+        return {'deleted':str(id)}
     @app.get('/v1/generators',dependencies=[Depends(authorize)])
     def generators():
-        return {'enabled':bool(cfg.worker_token),'items':[{'id':g,'online':time.time()-seen.get(g,0)<30,'mock':g in MOCK_GENERATORS,'kind':collection(g)[:-1]} for g in available_generators() if cfg.worker_token]}
-
+        data=[s for s in services()['items'] if cfg.enable_mock or not s['mock']];return {'enabled':bool(data),'items':data}
     @app.post('/v1/jobs',status_code=202,dependencies=[Depends(authorize)])
-    def submit(image:UploadFile=File(...),name:str=Form(...,min_length=1,max_length=200),generator:str=Form('idol'),
+    def submit(image:UploadFile=File(...),name:str=Form(...,min_length=1,max_length=200),service_id:uuid.UUID=Form(...),
                gaussians:int=Form(262144),seed:int=Form(42),background:str=Form('auto'),margin:float=Form(.10),projection:str=Form('perspective')):
-        enabled();generator_ok(generator);name=name.strip()
-        scene=generator in SCENE_GENERATORS
-        if not name or (scene and projection not in ('perspective','panorama')) or (not scene and (not 32768<=gaussians<=1048576 or gaussians%32 or not 0<=seed<2**63 or background not in ('auto','remove','keep') or not math.isfinite(margin) or not 0<=margin<=.40)):
-            raise HTTPException(422,'Invalid generation parameters')
+        name=name.strip()
+        if not name:raise HTTPException(422,'Invalid name')
+        with closing(connect()) as c:s=get_service(c,service_id)
+        if s['model'] in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock disabled')
+        try:params=parameters(s['model'],gaussians,seed,background,margin,projection)
+        except ValueError as e:raise HTTPException(422,str(e)) from None
         id=str(uuid.uuid4());folder=root/id;moved=False
         try:
-            with tempfile.TemporaryDirectory(dir=root,prefix='submit-') as temp:
-                work=Path(temp);p=work/'input.image';copy_upload(image,p,MAX_INPUT)
-                try:
-                    with warnings.catch_warnings():
-                        warnings.simplefilter('error',Image.DecompressionBombWarning)
-                        with Image.open(p) as im:
-                            if im.format not in ('PNG','JPEG','WEBP') or im.width*im.height>MAX_PIXELS or getattr(im,'n_frames',1)!=1:raise ValueError('Unsupported image')
-                            im.verify()
-                        if scene and projection=='panorama':
-                            # Reopen: PNG getexif may load the image, invalidating verify().
-                            with Image.open(p) as im:
-                                orientation=im.getexif().get(274,1);w,h=im.size
-                                if orientation in (5,6,7,8):w,h=h,w
-                                if w!=2*h:raise ValueError('ERP must be 2:1')
-                except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid single PNG/JPEG/WebP image') from None
-                params=dict(projection=projection) if scene else dict(gaussians=gaussians,seed=seed,background=background,margin=margin)
+            with tempfile.TemporaryDirectory(dir=root,prefix='submit-') as tmp:
+                work=Path(tmp);p=work/'input.image';copy_upload(image,p,MAX_INPUT)
+                try:validate_image(p,params)
+                except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid input image') from None
                 with closing(connect()) as c:
-                    c.execute('BEGIN IMMEDIATE');expire(c)
-                    if c.execute('SELECT count(*) FROM jobs').fetchone()[0]>=MAX_JOBS or c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=MAX_PENDING:
-                        raise HTTPException(429,'Job capacity reached; delete finished jobs or wait')
+                    c.execute('BEGIN IMMEDIATE');get_service(c,service_id)
+                    if c.execute('SELECT count(*) FROM jobs').fetchone()[0]>=MAX_JOBS or c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=MAX_PENDING:raise HTTPException(429,'Job capacity reached')
                     now=time.time();work.rename(folder);moved=True
-                    c.execute('INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',(id,generator,name,json.dumps(params),'queued','queued',now,now,None,None,None,None,None));c.commit();moved=False
-                    return public(get(c,id))
+                    c.execute('INSERT INTO jobs (id,generator,name,params,status,phase,created,updated,service_id) VALUES (?,?,?,?,?,?,?,?,?)',(id,s['model'],name,json.dumps(params),'queued','queued',now,now,str(service_id)));c.commit();moved=False;wake.set();return public(get(c,id))
         finally:
             if moved:shutil.rmtree(folder,ignore_errors=True)
-
     @app.get('/v1/jobs',dependencies=[Depends(authorize)])
     def listing(limit:int=Query(100,ge=1,le=100),offset:int=Query(0,ge=0)):
-        with closing(connect()) as c:
-            expire(c);c.commit();rows=c.execute('SELECT * FROM jobs ORDER BY created DESC,id LIMIT ? OFFSET ?',(limit,offset)).fetchall()
-            return {'items':[public(r) for r in rows],'total':c.execute('SELECT count(*) FROM jobs').fetchone()[0]}
-
+        with closing(connect()) as c:return {'items':[public(r) for r in c.execute('SELECT * FROM jobs ORDER BY created DESC,id LIMIT ? OFFSET ?',(limit,offset))],'total':c.execute('SELECT count(*) FROM jobs').fetchone()[0]}
     @app.get('/v1/jobs/{id}',dependencies=[Depends(authorize)])
-    def details(id:uuid.UUID):return public(read_state(id))
-
+    def details(id:uuid.UUID):
+        with closing(connect()) as c:return public(get(c,id))
     @app.post('/v1/jobs/{id}/cancel',dependencies=[Depends(authorize)])
     def cancel(id:uuid.UUID):
         with closing(connect()) as c:
-            c.execute('BEGIN IMMEDIATE');expire(c);r=get(c,id)
+            c.execute('BEGIN IMMEDIATE');r=get(c,id)
             if r['status'] not in ('queued','running'):raise HTTPException(409,'Job already finished')
-            c.execute("UPDATE jobs SET status='cancelled',phase='cancelled',lease=NULL,updated=? WHERE id=?",(time.time(),str(id)));c.commit();return public(get(c,id))
-
+            c.execute("UPDATE jobs SET status='cancelled',phase='cancelled',cleanup=CASE WHEN status='running' THEN 1 ELSE 0 END,updated=? WHERE id=?",(time.time(),str(id)));c.commit();wake.set();return public(get(c,id))
     @app.delete('/v1/jobs/{id}',dependencies=[Depends(authorize)])
     def delete(id:uuid.UUID):
         with closing(connect()) as c:
-            c.execute('BEGIN IMMEDIATE');expire(c);r=get(c,id)
+            c.execute('BEGIN IMMEDIATE');r=get(c,id)
             if r['status'] not in TERMINAL:raise HTTPException(409,'Cancel active job first')
+            if r['cleanup']:raise HTTPException(409,'Remote cleanup pending; retry after generator reconnects or remove service')
             c.execute('DELETE FROM jobs WHERE id=?',(str(id),));c.commit()
-        shutil.rmtree(root/str(id),ignore_errors=True)
-        return {'deleted':str(id)}
-
-    @app.post('/internal/worker/claim',dependencies=[Depends(worker_auth)],include_in_schema=False)
-    def claim(req:Claim):
-        generator_ok(req.generator);now=time.time();seen[req.generator]=now
-        with closing(connect()) as c:
-            c.execute('BEGIN IMMEDIATE');expire(c)
-            # MVP: one active job per generator. Multiple pollers cannot claim same job.
-            if c.execute("SELECT 1 FROM jobs WHERE generator=? AND status='running'",(req.generator,)).fetchone():c.commit();return {'job':None}
-            r=c.execute("SELECT * FROM jobs WHERE generator=? AND status='queued' ORDER BY created,id LIMIT 1",(req.generator,)).fetchone()
-            if r is None:c.commit();return {'job':None}
-            lease=secrets.token_urlsafe(32);c.execute("UPDATE jobs SET status='running',phase='preparing',lease=?,lease_until=?,deadline=?,updated=? WHERE id=?",(lease,now+cfg.job_lease_seconds,now+cfg.job_timeout_seconds,now,r['id']));c.commit()
-            return {'job':public(get(c,r['id'])),'lease':lease,'lease_seconds':cfg.job_lease_seconds}
-
-    @app.get('/internal/worker/{id}/input',dependencies=[Depends(worker_auth)],include_in_schema=False)
-    def input_image(id:uuid.UUID,x_gs_lease:str=Header('')):
-        with closing(connect()) as c:active(c,id,x_gs_lease)
-        p=root/str(id)/'input.image'
-        if not p.is_file():raise HTTPException(410,'Input missing')
-        return FileResponse(p,media_type='application/octet-stream')
-
-    @app.post('/internal/worker/{id}/heartbeat',dependencies=[Depends(worker_auth)],include_in_schema=False)
-    def heartbeat(id:uuid.UUID,req:Update,x_gs_lease:str=Header('')):
-        if req.phase not in PHASES:raise HTTPException(422,'Invalid phase')
-        with closing(connect()) as c:
-            c.execute('BEGIN IMMEDIATE');touch(c,id,x_gs_lease,req.phase);c.commit();return {'active':True}
-
-    @app.post('/internal/worker/{id}/fail',dependencies=[Depends(worker_auth)],include_in_schema=False)
-    def fail(id:uuid.UUID,req:Failure,x_gs_lease:str=Header('')):
-        code=req.code if req.code in ('generation_failed','input_failed','encoding_failed','upload_failed','worker_stopped') else 'generation_failed'
-        with closing(connect()) as c:
-            c.execute('BEGIN IMMEDIATE');active(c,id,x_gs_lease);c.execute("UPDATE jobs SET status='failed',phase='failed',error=?,lease=NULL,updated=? WHERE id=?",(code,time.time(),str(id)));c.commit()
-        return {'failed':True}
-
-    @app.post('/internal/worker/{id}/result',dependencies=[Depends(worker_auth)],include_in_schema=False)
-    def result(id:uuid.UUID,model:UploadFile=File(...),thumbnail:UploadFile|None=File(None),camera:UploadFile|None=File(None),x_gs_lease:str=Header('')):
-        with closing(connect()) as c:r=active(c,id,x_gs_lease)
-        if not import_lock.acquire(blocking=False):raise HTTPException(503,'Server import busy; retry')
-        try:
-            with tempfile.TemporaryDirectory(dir=stage,prefix='generated-') as temp:
-                work=Path(temp);output=work/'model.spz';copy_upload(model,output,MAX_SPZ);meta=inspect_spz(output)
-                if r['generator']=='idol' and (meta['gaussian_count']!=json.loads(r['params'])['gaussians'] or meta['sh_degree']!=0):raise FormatError('Idol output count or SH degree mismatch')
-                if thumbnail:thumbnail_upload(thumbnail,work)
-                g=r['generator'];kind=collection(g);mock=g in MOCK_GENERATORS
-                if camera:
-                    if kind!='scenes':raise FormatError('Camera requires Scene')
-                    cp=work/'model.cameras.json';copy_upload(camera,cp,4*1024**2);meta['camera_count']=inspect_camera(cp)
-                if g=='unisharp' and meta['sh_degree']!=0:raise FormatError('UniSHARP output must be SH0')
-                name=('[MOCK] '+r['name'])[:200] if mock else r['name']
-                description='TEST ONLY: pre-existing SPZ fixture, not generated from the input image.' if mock else ('Generated by Idol.' if g=='idol' else 'Generated by UniSHARP (Insta360 Research; CC BY-NC 4.0 model). Source-centered RDF; optional camera is a virtual reference, not calibration. https://github.com/Insta360-Research-Team/UniSHARP')
-                if thumbnail and not mock:description+=' Thumbnail is the prepared input, not a rendered view.'
-                manifest=build_manifest(work,str(id),kind,name,description,'mock,test-only' if mock else g+',generated','.spz',meta)
-                def finish(c):
-                    active(c,id,x_gs_lease)
-                    c.execute("UPDATE jobs SET status='completed',phase='completed',result_count=?,lease=NULL,updated=? WHERE id=?",(meta['gaussian_count'],time.time(),str(id)))
-                publish(work,manifest,finish)
-                return {'id':str(id),'gaussian_count':meta['gaussian_count']}
-        except (FormatError,ValueError,KeyError,TypeError,IndexError,OverflowError,Image.DecompressionBombError) as e:raise HTTPException(422,'Invalid generated SPZ, camera or thumbnail') from None
-        finally:import_lock.release()
+        shutil.rmtree(root/str(id),ignore_errors=True);return {'deleted':str(id)}

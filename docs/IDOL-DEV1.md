@@ -1,5 +1,7 @@
 # GaussianSplat-Server v0.2.0-dev1 — standalone Idol generator
 
+> Historical development notes. dev4 replaces Pull deployment with the independent Generator API. Use [GENERATORS.md](GENERATORS.md) for current setup/commands; numeric, dependency and license notes below remain relevant.
+
 Base: v0.1.0 `29a2818c6fb92649c95de808f5f2b54fb61ac06c`. No API, database, storage, signature or CPU-server dependency changes. The CPU server still reports v0.1.0; dev1 is the additive generator milestone. Do not publish using the initial-release publisher. All existing data, settings and keys must remain intact.
 
 ## Native GPU environment (recommended first)

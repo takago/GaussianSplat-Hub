@@ -1,15 +1,16 @@
 # Opt-in, locally built non-commercial research worker. No server data or keys.
+name: gaussiansplat-unisharp
 services:
-  unisharp-worker:
-    profiles: [unisharp]
+  unisharp:
+    ports:
+      - "${GS_UNISHARP_BIND:-127.0.0.1}:${GS_UNISHARP_PORT:-8102}:8102"
     build:
       context: .
       dockerfile: generators/unisharp/Dockerfile
       args:
         ACCEPT_UNISHARP_NC: ${ACCEPT_UNISHARP_NC:-0}
     environment:
-      GS_WORKER_URL: ${GS_WORKER_URL:-http://server:8000}
-      GS_WORKER_TOKEN: ${GS_WORKER_TOKEN:-}
+      GS_GENERATOR_KEY: ${GS_UNISHARP_KEY:?Set a distinct UniSHARP API key}
     restart: unless-stopped
     deploy:
       resources:

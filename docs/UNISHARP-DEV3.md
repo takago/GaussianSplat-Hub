@@ -1,5 +1,7 @@
 # UniSHARP Scene generation — v0.2.0-dev3 (experimental)
 
+> Historical development notes. dev4 replaces Pull deployment with the independent Generator API. Use [GENERATORS.md](GENERATORS.md) for current setup/commands; numeric, dependency and license notes below remain relevant.
+
 ## Scope and provenance
 
 Development baseline is the supplied v0.2.0-dev2 patch (CPU job queue, Idol, mock Object). This change adds optional UniSHARP Scene jobs and a separate `mock-scene` worker. No schema migration is required: the existing generator column determines the collection. Existing Scene/Object catalogue records, immutable signatures, UUIDs, admin/worker credentials, API v1 and Viewer compatibility are preserved. The CPU service still does not import torch or require a GPU.

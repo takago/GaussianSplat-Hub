@@ -2,7 +2,7 @@
 # Initial source release. No service/data mutation, no force push.
 set -Eeuo pipefail
 if [[ ${1:-help} != --check-origin ]]; then
-  echo "v0.2.0-dev3: publisher is disabled until the next release checklist" >&2
+  echo "v0.2.0-dev4: publisher is disabled until the next release checklist" >&2
   exit 1
 fi
 repo=takago/GaussianSplat-Server

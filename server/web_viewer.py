@@ -23,6 +23,10 @@ def install_web_viewer(app, dist=None):
     def viewer_catalog():
         return FileResponse(CATALOG, media_type='text/javascript', headers=HEADERS)
 
+    @app.get('/viewer/content-editor.js', include_in_schema=False)
+    def content_editor():
+        return FileResponse(CATALOG.with_name('content-editor.js'), media_type='text/javascript', headers=HEADERS)
+
     @app.get('/viewer/', include_in_schema=False)
     def viewer_home():
         if not available():

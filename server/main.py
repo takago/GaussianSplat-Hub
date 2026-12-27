@@ -15,6 +15,7 @@ from .signing import Signer
 from .jobs import install_jobs
 from .http_util import BodyLimit, copy_upload
 from .web_viewer import install_web_viewer
+from .content_edit import ensure_unique, validate_name, asset_path, install_content_edit
 
 WEB=Path(__file__).parent/'web'/'index.html'
 CHUNK=1024*1024
@@ -68,6 +69,8 @@ def create_app(config=None):
         with lock,closing(connect()) as c:
             try:
                 c.execute('BEGIN IMMEDIATE')
+                validate_name(manifest['name'])
+                ensure_unique(c,manifest['kind']+'s',manifest['name'])
                 if on_commit:on_commit(c)
                 if target.exists():raise HTTPException(409,'Content directory already exists')
                 os.rename(work,target);moved=True
@@ -94,6 +97,7 @@ def create_app(config=None):
         if signer.pem is None:raise HTTPException(404,'Signing disabled')
         return {'alg':'ES256','kid':signer.kid,'public_key_pem':signer.pem,'trust_note':'Verify fingerprint through a trusted channel before use.'}
     install_web_viewer(app)
+    install_content_edit(app,connect=connect,authorize=authorize,row_for=row_for,lock=lock,stage=stage,store=store,signer=signer,describe=describe,thumbnail_upload=thumbnail_upload)
     install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish)
     @app.get('/v1/{kind}',dependencies=[Depends(read_authorize)])
     def listing(kind:str,q:str=Query('',max_length=200),limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0,le=1000000)):
@@ -107,8 +111,7 @@ def create_app(config=None):
     @app.post('/v1/{kind}',status_code=201,dependencies=[Depends(authorize)])
     def upload(kind:str,model:UploadFile=File(...),name:str=Form(...,min_length=1,max_length=200),description:str=Form('',max_length=2000),tags:str=Form('',max_length=500),source_coordinates:str=Form('RDF'),camera:UploadFile|None=File(None),thumbnail:UploadFile|None=File(None)):
         if kind not in ('scenes','objects'):raise HTTPException(404,'Unknown collection')
-        name=name.strip()
-        if not name:raise HTTPException(422,'Name must not be blank')
+        name=validate_name(name)
         ext=Path(model.filename or '').suffix.lower()
         if ext not in ('.ply','.splat','.spz','.glb'):raise HTTPException(415,'Unsupported model format')
         if ext in ('.ply','.splat') and source_coordinates!='RDF':raise HTTPException(422,'Conversion requires RDF source world (transform matching cameras first)')
@@ -145,7 +148,7 @@ def create_app(config=None):
         with lock,closing(connect()) as c:
             m=json.loads(row_for(c,kind,id)['manifest']);desc=m['files'].get(asset)
             if desc is None:raise HTTPException(404,'Asset not found')
-            try:f=(store/str(id)/desc['filename']).open('rb')
+            try:f=asset_path(store/str(id),asset,desc).open('rb')
             except FileNotFoundError:raise HTTPException(503,'Stored asset unavailable') from None
         def stream():
             with f:

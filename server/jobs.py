@@ -85,9 +85,17 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         if r is None:raise HTTPException(404,'Generation service not found')
         return r
     def public(r):
+        result=None
+        if r['status']=='completed':
+            # Historical job identity is stable; report the current catalogue kind
+            # after a Scene/Object move (fall back to the original if deleted).
+            with closing(connect()) as c:
+                content=c.execute('SELECT kind FROM contents WHERE id=?',(r['id'],)).fetchone()
+            result={'id':r['id'],'kind':content['kind'][:-1] if content else MODELS[r['generator']],
+                    'format':'spz','gaussian_count':r['result_count']}
         return {'id':r['id'],'service_id':r['service_id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
                 'status':r['status'],'phase':r['phase'],'created_at':r['created'],'updated_at':r['updated'],'error':r['error'],
-                'result':{'id':r['id'],'kind':MODELS[r['generator']],'format':'spz','gaussian_count':r['result_count']} if r['status']=='completed' else None}
+                'result':result}
     def service_public(r):
         with seen_lock:status,last=seen.get(r['id'],('unknown',0))
         if time.monotonic()-last>60:status='unknown'
@@ -192,7 +200,8 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         except (ProtocolError,FormatError,ValueError,KeyError,TypeError,IndexError,OverflowError,Image.DecompressionBombError):
             observe(s['id'],'error');finish_error(id,'invalid_remote_result')
         except HTTPException as e:
-            if e.status_code!=409:finish_error(id,'registration_failed')
+            if e.status_code==409 and e.detail=='Duplicate content name':finish_error(id,'duplicate_content_name')
+            elif e.status_code!=409:finish_error(id,'registration_failed')
         except Exception:
             LOG.exception('Generation dispatch failed for %s',id);finish_error(id,'dispatch_failed')
     def dispatch_once():

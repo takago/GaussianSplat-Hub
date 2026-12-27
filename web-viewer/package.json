@@ -1,0 +1,8 @@
+{
+  "name": "gaussiansplat-server-web-viewer-dev1",
+  "version": "0.3.0-dev.1",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "dependencies": { "three": "0.188.0" }
+}

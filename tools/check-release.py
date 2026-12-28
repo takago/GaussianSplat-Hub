@@ -103,6 +103,7 @@ web-viewer/tests/test_serve.py
                       'web-viewer/tests/generation_form_browser.py','docs/GAUSSIANART.md',
                       'setup.sh','manage.sh','tools/deploy.py','tests/test_deploy.py','docs/DEPLOYMENT.md','CITATION.cff',
                       'tools/art_llm_probe.py','tests/test_art_llm.py','tools/cmake/zstd/zstdConfig.cmake','tests/test_spz_build.py'}
+EXPECTED |= {'tools/deploy_art.py','tools/deploy_uninstall.py','tools/deploy_state.py','tools/deploy_release.py','tools/deploy_backup.py','tools/deploy_update.py','tests/test_maintenance.py','docs/MAINTENANCE.md','docs/BACKUP-RESTORE.md'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -126,7 +127,7 @@ def tree():
 
 
 def version():
-    expected = '0.5.0-preview1'
+    expected = '0.5.1-dev1'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())

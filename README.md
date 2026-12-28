@@ -1,16 +1,15 @@
-# GaussianSplat-Hub v0.5.0-preview1
+# GaussianSplat-Hub v0.5.1-dev1
 
 
-Inspect cleanup with `bash manage.sh uninstall all --dry-run`; remove the selected managed Docker resources with `bash manage.sh uninstall all --ack-stop`. Data/model volumes are retained unless `--purge-data` is explicitly requested. [Uninstall details](docs/DEPLOYMENT.md#uninstall--アンインストール).
 A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).
 
-**Source-only preview:** The operator confirmed Hub Docker operation and generation with GaussianArt, Idol (including a tempura rice bowl photograph) and UniSHARP in the dev6 deployment. These are smoke checks, not comprehensive performance or production validation. v0.1.0 remains the stable release.
+**Development build:** v0.5.1-dev1 adds host-side maintenance tools. The v0.5.0-preview1 baseline was operator-tested with all three generators; the new update/rollback workflow still requires isolated Docker acceptance. No production deployment or publication is implied.
 
 [日本語の導入・運用ガイド](README.ja.md)
 
 ## Docker quick start
 
-Formerly GaussianSplat-Server. From a checkout of this preview, with Linux, Python 3.11+, Docker Engine and Compose v2:
+Formerly GaussianSplat-Server. From a reviewed checkout, with Linux, Python 3.11+, Docker Engine and Compose v2:
 
 ```sh
 bash setup.sh server
@@ -23,6 +22,19 @@ bash manage.sh status
 Review each upstream license before supplying acceptance flags. Select only needed services. For a fresh single-host deployment: `bash setup.sh server gaussianart --local` installs and registers GaussianArt using a private Docker network. Add a local generator later with `bash setup.sh idol --local` (after license review); it registers automatically if the managed local Hub is running. GPU probes use the service image only, with no extra diagnostic image. For separated hosts, set `--bind <host IPv4>` on first setup, restrict access, use trusted HTTPS, and register the generator origin once in Services. Existing `.env` files and catalogue volume identities are preserved; native data migration is manual. See [deployment and maintenance guide](docs/DEPLOYMENT.md). Broader GPU compatibility, performance and recovery tests remain pending.
 
 Use `bash setup.sh server --port 8080` for a custom published port or `--auto-port` to opt in to the next free port. New `--local` generators have no published host port. Existing containers require explicit `manage.sh port`, `manage.sh bind` or `manage.sh hide` and acknowledgement of job interruption. Use the WebUI remotely; the existing REST API remains available for application integration and future MCP. The separate content CLI has been removed. On the generator host, interactive Art setup offers LLM or offline mode. Change settings with `bash manage.sh config gaussianart`, and test the running container with `bash manage.sh test-llm gaussianart`. See [deployment](docs/DEPLOYMENT.md#gaussianart-llm-configuration).
+
+## Maintenance (existing managed deployment)
+
+```sh
+bash manage.sh version
+bash manage.sh check-update --include-preview
+bash manage.sh update server --target v0.5.1-dev1 --local-tag  # plan only
+bash manage.sh backup server --ack-stop  # quiesce all clients first
+```
+
+Review [maintenance](docs/MAINTENANCE.md) and [backup/recovery](docs/BACKUP-RESTORE.md) before applying updates. `update` and `rollback` default to plans, require an explicit apply and interruption acknowledgement, preserve existing project/volume identities, and never overwrite live data. The dev1 updater supports image-only updates of the managed local Hub/Idol/UniSHARP; unchanged Art is not rebuilt. Docker and recovery acceptance remain pending.
+
+Inspect cleanup with `bash manage.sh uninstall all --dry-run`; remove the selected managed Docker resources with `bash manage.sh uninstall all --ack-stop`. Data/model volumes are retained unless `--purge-data` is explicitly requested. [Uninstall details](docs/DEPLOYMENT.md#uninstall--アンインストール).
 
 ## Quick start (Linux)
 

@@ -206,22 +206,20 @@ def test_registration_rejects_unmanaged_network():
 
 
 def test_backup_success_and_failure_restart(monkeypatch):
-    d.env_path('server').write_text('GS_API_KEY=secret')
-    calls=[];monkeypatch.setattr(d,'container_ids',lambda *a,**kw:['one'])
-    def compose(name,project,*a,**kw):
-        calls.append(a)
-        if a[0]=='run':kw['output'].write(b'archive')
-    monkeypatch.setattr(d,'compose',compose);d.backup('p',True)
-    dest=next((d.STATE/'backups').iterdir());assert (dest/'COMPLETE').is_file()
-    assert (dest/'server.env').read_text()=='GS_API_KEY=secret' and (dest/'data.tar.gz').read_bytes()==b'archive'
-    assert calls[-1]==('start','server') and calls[0]==('stop','server')
-    def fail(name,project,*a,**kw):
-        calls.append(a)
-        if a[0]=='run':raise d.DeployError('disk failure')
-    monkeypatch.setattr(d,'compose',fail)
+    calls=[]
+    monkeypatch.setattr(d.deploy_update,'owned',lambda *a,**kw:('one',{'State':{'Running':True}}))
+    monkeypatch.setattr(d.deploy_backup,'inspect_volume',lambda *a:('p_gs_data','image'))
+    monkeypatch.setattr(d.deploy_update,'hub_probe',lambda *a:'fingerprint')
+    monkeypatch.setattr(d,'config',lambda *a:({},'x'*64))
+    monkeypatch.setattr(d,'ready',lambda *a:None)
+    monkeypatch.setattr(d,'compose',lambda n,p,*a,**kw:calls.append(a))
+    monkeypatch.setattr(d.deploy_backup,'create',lambda *a: d.STATE/'backups'/'verified')
+    assert d.backup('p',True)==d.STATE/'backups'/'verified'
+    assert calls==[('stop','server'),('start','server')]
+    def fail(*a):raise d.DeployError('disk failure')
+    monkeypatch.setattr(d.deploy_backup,'create',fail)
     with pytest.raises(d.DeployError,match='disk failure'):d.backup('p',True)
-    assert calls[-1]==('start','server')
-    assert sum((x/'COMPLETE').exists() for x in (d.STATE/'backups').iterdir())==1
+    assert calls[-2:]==[('stop','server'),('start','server')]
 
 
 def test_port_conflict():

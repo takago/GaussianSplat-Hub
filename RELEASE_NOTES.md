@@ -1,3 +1,16 @@
+# GaussianSplat-Hub v0.5.1-dev1
+
+Development build based on v0.5.0-preview1 (`1b78bb0a86582ac170a1ffc5e805c55d34b7eac6`). Host-side maintenance refactoring; no delivery/Generator API, database schema, SPZ/GLB validation or inference algorithm changes.
+
+- Split release discovery, private state/lock, backup verification, image update/rollback, GaussianArt configuration, and uninstall into focused modules while keeping the setup/manage CLI entry points.
+- Add `version`, `check-update`, plan-first single-service `update`/`rollback`, verified `backup`, and `verify-backup`. Retain old image IDs/tags, compare Compose ownership and resource topology, preserve operator config and never automatically overwrite catalogue data.
+- Add failure-path regression tests; preserve upstream dependency pins. Art configuration attempts to recover its old settings if recreation/readiness fails.
+- Document operator quiescence, per-user locking, isolated recovery, and image-only update constraints. Changed Compose definitions, changed independent GaussianArt upstream pins, remote-only generator deployment, and data-mutating rollback require manual review.
+
+Docker/GPU/real upstream and isolated volume restore acceptance remain required. Development tag publication is blocked by `publish.sh`; no live update is implied. See [maintenance](docs/MAINTENANCE.md) and [backup](docs/BACKUP-RESTORE.md).
+
+---
+
 # GaussianSplat-Hub v0.5.0-preview1
 
 Formerly GaussianSplat-Server. Source-only preview based on v0.4.0-preview1 and the operator-tested v0.5.0-dev6. Branding, version and publication metadata only; no runtime refactoring or new generator features. Historical tags and stable v0.1.0 are preserved.

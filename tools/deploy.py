@@ -12,17 +12,20 @@ from pathlib import Path
 import platform
 import re
 import secrets
-import shutil
+import sqlite3
+import tarfile
 import socket
 import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / '.hub'
+# Direct script execution and import by tests share the same modules.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools import deploy_state, deploy_release, deploy_backup, deploy_update, deploy_art, deploy_uninstall
 NAMES = ('server', 'idol', 'unisharp', 'gaussianart')
 PORTS = dict(zip(NAMES, (8000, 8101, 8102, 8103)))
 LABELS = dict(zip(NAMES, ('GaussianSplat-Hub', 'Idol', 'UniSHARP', 'GaussianArt')))
@@ -181,11 +184,7 @@ def port_number(value):
 
 def set_override(path, key, value):
     if path.is_symlink():raise DeployError('Refusing symlink endpoint settings')
-    fd,tmp=tempfile.mkstemp(prefix='.endpoint-',dir=STATE)
-    try:
-        with os.fdopen(fd,'w') as f:f.write(f'{key}={value}\n')
-        os.replace(tmp,path)
-    finally:Path(tmp).unlink(missing_ok=True)
+    deploy_state.atomic(path,f'{key}={value}\n'.encode())
 
 
 def set_port(name, port):
@@ -206,8 +205,9 @@ def hide_ports(name):
         raise DeployError('Unexpected private-port overlay; review manually')
 
 
-def compose(name, project, *args, **kw):
-    cmd = ['compose','--project-directory',ROOT,'--project-name',project,'--env-file',env_path(name),'-f',compose_file(name)]
+def compose(name, project, *args, _source=None, _overlay=None, _ignore_pin=False, **kw):
+    source = _source or ROOT
+    cmd = ['compose','--project-directory',source,'--project-name',project,'--env-file',env_path(name),'-f',source/compose_file(name).name]
     if port_path(name).exists():
         cmd += ['--env-file',port_path(name)]
     if bind_path(name).exists():
@@ -216,6 +216,10 @@ def compose(name, project, *args, **kw):
         cmd += ['-f',local_path(name)]
     if private_path(name).exists():
         cmd += ['-f',private_path(name)]
+    if not _ignore_pin:
+        pin = deploy_state.pin_file(sys.modules[__name__], name)
+        if pin is not None:cmd += ['-f',pin]
+    if _overlay is not None:cmd += ['-f',_overlay]
     return docker(*cmd,*args,**kw)
 
 
@@ -339,21 +343,7 @@ def verify_checkpoint(path):
 
 
 def prepare_art(bind, art_root=None):
-    private_dir(STATE/'upstream')
-    source=Path(art_root).expanduser().resolve() if art_root else STATE/'upstream'/'GaussianArt'
-    if not source.exists():
-        if art_root:
-            raise DeployError('--art-root must refer to an existing checkout')
-        run(['git','clone','--depth','1','--branch',ART_TAG,'https://github.com/takago/GaussianArt.git',source])
-    sha=run(['git','-C',source,'rev-parse',ART_TAG+'^{commit}'],capture=True).decode().strip()
-    if sha!=ART_COMMIT:
-        raise DeployError('Unexpected GaussianArt release tag')
-    art_env=STATE/'gaussianart-service.env'
-    private_write(art_env, '\n'.join(['# Independent GaussianArt settings; offline circles by default.',
-        'GS_ART_LLM_BASE_URL=','GS_ART_LLM_MODEL=','GS_ART_LLM_API_KEY=','GS_ART_LLM_ALLOW_HTTP=0',
-        'GS_GENERATOR_KEY='+secrets.token_hex(32),'']))
-    private_write(env_path('gaussianart'),config_line('GAUSSIANART_IMAGE',ART_IMAGE)+config_line('GAUSSIANART_SERVICE_ENV',art_env)+config_line('GS_ART_BIND',bind)+'GS_ART_PORT=8103\n')
-    return source
+    return deploy_art.prepare_art(sys.modules[__name__], bind,art_root)
 
 
 
@@ -361,124 +351,30 @@ ART_FIELDS = ('BASE_URL','MODEL','API_KEY','REASONING_EFFORT','RESPONSE_MODE','S
 
 
 def managed_art_env():
-    path = STATE/'gaussianart-service.env'
-    if path.is_symlink() or not path.is_file() or env_path('gaussianart').is_symlink():
-        raise DeployError('Managed Art settings not found; edit your independent Art deployment instead')
-    # Only edit the generated file, not an arbitrary operator-supplied env_file.
-    lines = [line for line in env_path('gaussianart').read_text().splitlines()
-             if re.match(r'^\s*(?:export\s+)?GAUSSIANART_SERVICE_ENV\s*=',line)]
-    if lines != [config_line('GAUSSIANART_SERVICE_ENV',path).strip()]:
-        raise DeployError('Custom Art service env; edit it manually and use manage.sh test-llm gaussianart')
-    return path
+    return deploy_art.managed_art_env(sys.modules[__name__])
 
 
 def managed_art_env_available():
-    try:managed_art_env();return True
-    except DeployError:return False
+    return deploy_art.managed_art_env_available(sys.modules[__name__])
 
 
 def art_settings_text(old, updates):
-    # Only single-line dotenv assignments are edited. Preserve all unrelated lines
-    # and refuse ambiguous/multiline syntax instead of rewriting operator secrets.
-    result=[]; seen=set()
-    for line in old.splitlines(keepends=True):
-        raw=line.rstrip('\r\n')
-        if not raw.strip() or raw.lstrip().startswith('#'):
-            result.append(line);continue
-        match=re.fullmatch(r'([A-Za-z_][A-Za-z0-9_]*)=(?:[^\"\'\\]*|\'[^\'\\]*\'|\"[^\"\\]*\")',raw)
-        if not match:
-            raise DeployError('Complex Art dotenv syntax; edit the service env manually')
-        key=match[1]
-        if key in seen:raise DeployError('Duplicate Art dotenv assignment; edit manually')
-        seen.add(key)
-        if key not in updates:result.append(line)
-    text=''.join(result)
-    if text and not text.endswith('\n'):text+='\n'
-    return text+''.join(config_line(k,v) for k,v in updates.items())
+    return deploy_art.art_settings_text(sys.modules[__name__], old,updates)
 
 
 def atomic_art_write(path, text):
-    fd,tmp=tempfile.mkstemp(prefix='.art-env-',dir=path.parent)
-    try:
-        with os.fdopen(fd,'w') as f:f.write(text)
-        os.replace(tmp,path)
-    finally:Path(tmp).unlink(missing_ok=True)
-
+    deploy_state.atomic(path,text.encode())
 
 def art_prompt(current):
-    if not sys.stdin.isatty():raise DeployError('Interactive Art configuration requires a terminal; edit service env manually')
-    e=current.get('environment',{})
-    prefix='GS_ART_LLM_'
-    def old(k,default=''):return e.get(prefix+k) or default
-    def ask(label,k,default=''):
-        # Only show non-secret defaults; URL/model may be viewed by the operator.
-        value=old(k,default)
-        hint='configured; Enter keeps' if k=='BASE_URL' and value else value
-        return input(f'{label} [{hint}]: ').strip() or value
-    mode=input('GaussianArt mode: 1 LLM, 2 offline circles, 3 keep settings [3]: ').strip() or '3'
-    if mode=='3':return None
-    if mode=='2':return {prefix+k:'' for k in ('BASE_URL','MODEL','API_KEY')}
-    if mode!='1':raise DeployError('Invalid Art mode')
-    url=ask('LLM Base URL (including /v1)','BASE_URL')
-    model=ask('LLM model ID','MODEL')
-    try:
-        u=urlsplit(url);_=u.port
-        if u.scheme not in ('http','https') or not u.hostname or u.username is not None or u.password is not None or u.query or u.fragment or any(c.isspace() or ord(c)<32 for c in url) or '\\' in url:raise ValueError
-        if not model.strip() or len(model)>256 or any(ord(c)<32 for c in model):raise ValueError
-    except ValueError:raise DeployError('Invalid LLM URL or model') from None
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter('error',getpass.GetPassWarning)
-            key=getpass.getpass('LLM API key (blank keeps existing; type CLEAR to remove): ')
-    except getpass.GetPassWarning:
-        raise DeployError('Cannot read API key without echo; use a real terminal') from None
-    key='' if key=='CLEAR' else key or old('API_KEY')
-    if len(key)>4096 or any(not 33<=ord(c)<=126 for c in key):raise DeployError('Invalid LLM API key')
-    effort=ask('Reasoning effort (auto/none/low/medium/high)','REASONING_EFFORT','auto')
-    response=ask('Response mode (json_object/prompt/json_schema)','RESPONSE_MODE','json_object')
-    stream=ask('Streaming (1/0)','STREAM','1')
-    if effort not in ('auto','none','low','medium','high') or response not in ('json_object','prompt','json_schema') or stream not in ('0','1'):raise DeployError('Invalid LLM option')
-    allow='0'
-    if u.scheme=='http':
-        confirm(False,'HTTP sends credentials without TLS. Use only an isolated trusted network. Continue?')
-        allow='1'
-    return {prefix+k:v for k,v in zip(ART_FIELDS,(url,model,key,effort,response,stream,allow))}
+    return deploy_art.art_prompt(sys.modules[__name__], current)
 
 
 def test_art_llm(project, *, running=True):
-    code=(ROOT/'tools'/'art_llm_probe.py').read_text()
-    cmd=('exec','-T','gaussianart') if running else ('run','--rm','--no-deps','-T','--entrypoint','python','gaussianart')
-    if running:cmd+=('python',)
-    # No credentials in argv; upstream planner reads the container's environment.
-    print('Testing configured LLM with one completion request (provider charges may apply)...',flush=True)
-    compose('gaussianart',project,*cmd,'-c',code,quiet=True)
+    return deploy_art.test_art_llm(sys.modules[__name__], project,running=running)
 
 
 def configure_art(project, *, initial=False, ack=False):
-    path=managed_art_env()
-    current,key=config('gaussianart',project)
-    updates=art_prompt(current)
-    if updates is None:return False
-    old=path.read_text();new=art_settings_text(old,updates)
-    if new==old:return False
-    if not initial:confirm(ack,'Apply Art settings and recreate the container? Finish active jobs first.')
-    # Test proposed settings in a disposable container, without publishing ports.
-    # Keep the existing service running if the connection test fails.
-    atomic_art_write(path,new)
-    try:
-        proposed,new_key=config('gaussianart',project)
-        if new_key!=key or any(proposed.get('environment',{}).get(k,'')!=v for k,v in updates.items()):
-            raise DeployError('Effective Art settings differ; refusing to apply')
-        if updates.get('GS_ART_LLM_BASE_URL'):
-            test_art_llm(project,running=False)
-    except BaseException:
-        atomic_art_write(path,old)
-        raise
-    if not initial:
-        compose('gaussianart',project,'up','-d','--force-recreate','--no-build','gaussianart')
-        ready('gaussianart',project,key)
-        print('Art settings applied. Refresh the service in Hub WebUI (Services > Test); local registration can also be refreshed with manage.sh register gaussianart.')
-    return True
+    return deploy_art.configure_art(sys.modules[__name__], project,initial=initial,ack=ack)
 
 
 def setup_env(name, bind, args):
@@ -626,6 +522,8 @@ def install(name,args):
             print(f'{name}: existing published port retained; use manage.sh hide {name} --ack-stop')
     svc,key=config(name,project)
     if not existing:
+        if deploy_state.pin_file(sys.modules[__name__],name):
+            raise DeployError('Retained managed image exists but container is absent; review recovery before reinstalling')
         svc=select_port(name,project,svc,getattr(args,'auto_port',False))
         if name=='unisharp':
             # Validate even an existing operator-supplied env. Compose mount source is authoritative.
@@ -661,28 +559,19 @@ def install(name,args):
 
 
 def backup(project, ack):
-    confirm(ack,'Backup stops the catalogue; finish active jobs and remote cleanup first. Continue?')
-    if not container_ids('server',project):
-        raise DeployError('No existing catalogue container; refusing to back up an uninitialized volume')
-    private_dir(STATE/'backups')
-    dest=Path(tempfile.mkdtemp(prefix=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-'),dir=STATE/'backups'))
-    running=bool(container_ids('server',project,running=True))
-    if running:compose('server',project,'stop','server')
+    confirm(ack,'Backup stops the catalogue; pause submissions/edits, finish jobs and remote cleanup. Continue?')
+    d=sys.modules[__name__]
+    cid,obj=deploy_update.owned(d,'server',project,running=False)
+    deploy_backup.inspect_volume(d,project,cid)
+    running=obj['State']['Running']
+    if running:deploy_update.hub_probe(d)
     try:
-        with (dest/'data.tar.gz').open('xb') as f:
-            compose('server',project,'run','--rm','--no-deps','-T','--entrypoint','tar','server','-C','/data','-czf','-','.',output=f)
-        archive=dest/'data.tar.gz'
-        archive.chmod(0o600)
-        if not archive.stat().st_size:
-            raise DeployError('Empty backup archive')
-        with archive.open('rb') as f:
-            digest=hashlib.file_digest(f,'sha256').hexdigest()
-        private_write(dest/'server.env',env_path('server').read_text())
-        private_write(dest/'SHA256SUMS',digest+'  data.tar.gz\n')
-        private_write(dest/'COMPLETE',f'project={project}\n')
-        print(f'Backup created: {dest} (contains secrets; protect it)')
+        if running:compose('server',project,'stop','server')
+        return deploy_backup.create(d,project,cid)
     finally:
-        if running:compose('server',project,'start','server')
+        if running:
+            compose('server',project,'start','server')
+            _,key=config('server',project);ready('server',project,key)
 
 
 # Uninstall deliberately does not invoke Compose interpolation. A failed install
@@ -693,112 +582,19 @@ VOLUME_KEYS = {'server': ('gs_data',), 'idol': ('idol_cache',),
 
 
 def uninstall_project(name):
-    if name == 'server':
-        path = STATE/'server-project'
-        if path.is_symlink():
-            raise DeployError('Invalid server project state')
-        if not path.exists():
-            return 'gaussiansplat-server'
-    return project_for(name)
+    return deploy_uninstall.uninstall_project(sys.modules[__name__], name)
 
 
 def docker_lines(*args):
-    return [line for line in docker(*args,capture=True).decode().splitlines() if line.strip()]
+    return deploy_uninstall.docker_lines(sys.modules[__name__], *args)
 
 
 def uninstall_plan(names, purge):
-    plan = {'containers': [], 'images': [], 'networks': [], 'volumes': []}
-    # Capture image IDs before removing containers. Delete only our standard
-    # image tags or dangling images with matching project/service provenance.
-    rows = [json.loads(x) for x in docker_lines('image','ls','--no-trunc','--format','{{json .}}')]
-    images = {}
-    for row in rows:
-        images.setdefault(row['ID'], []).append((row['Repository'],row['Tag']))
-    for name in names:
-        project = uninstall_project(name)
-        filters = ('--filter',f'label=com.docker.compose.project={project}',
-                   '--filter',f'label=com.docker.compose.service={name}')
-        ids = docker_lines('ps','-aq','--no-trunc',*filters)
-        attached = set()
-        for cid in ids:
-            labels=json.loads(docker('container','inspect','--format','{{json .Config.Labels}}',cid,capture=True)) or {}
-            if labels.get('com.docker.compose.project')!=project or labels.get('com.docker.compose.service')!=name:continue
-            plan['containers'].append(cid)
-            attached.update(docker_lines('container','inspect','--format','{{.Image}}',cid))
-        labelled = set(docker_lines('image','ls','--no-trunc','--filter',f'label=com.docker.compose.project={project}',
-                         '--filter',f'label=com.docker.compose.service={name}','--format','{{.ID}}'))
-        expected = {ART_IMAGE} if name=='gaussianart' else {f'{project}-{name}:latest'}
-        for image_id,tags in images.items():
-            if all(pair==('<none>','<none>') for pair in tags):
-                if image_id in attached:
-                    plan['images'].append((image_id,image_id))
-                elif image_id in labelled:
-                    labels=json.loads(docker('image','inspect','--format','{{json .Config.Labels}}',image_id,capture=True)) or {}
-                    if labels.get('com.docker.compose.project')==project and labels.get('com.docker.compose.service')==name:
-                        plan['images'].append((image_id,image_id))
-            else:
-                for repo,tag in tags:
-                    ref=f'{repo}:{tag}'
-                    if ref in expected:
-                        plan['images'].append((ref,image_id))
-        networks = docker_lines('network','ls','--filter',f'label=com.docker.compose.project={project}',
-                                '--filter','label=com.docker.compose.network=default','--format','{{.Name}}')
-        if project+'_default' in networks:
-            labels=json.loads(docker('network','inspect','--format','{{json .Labels}}',project+'_default',capture=True)) or {}
-            if labels.get('com.docker.compose.project')==project and labels.get('com.docker.compose.network')=='default':
-                plan['networks'].append(project+'_default')
-        if purge:
-            for key in VOLUME_KEYS[name]:
-                candidates = docker_lines('volume','ls','--filter',f'label=com.docker.compose.project={project}',
-                              '--filter',f'label=com.docker.compose.volume={key}','--format','{{.Name}}')
-                if project+'_'+key in candidates:
-                    labels=json.loads(docker('volume','inspect','--format','{{json .Labels}}',project+'_'+key,capture=True)) or {}
-                    if labels.get('com.docker.compose.project')==project and labels.get('com.docker.compose.volume')==key:
-                        plan['volumes'].append(project+'_'+key)
-    if set(names)==set(NAMES):
-        local = docker_lines('network','ls','--filter','label=org.gaussiansplat.hub=local','--format','{{.Name}}')
-        if NETWORK in local:
-            labels=json.loads(docker('network','inspect','--format','{{json .Labels}}',NETWORK,capture=True)) or {}
-            if labels.get('org.gaussiansplat.hub')=='local':plan['networks'].append(NETWORK)
-    return {key:list(dict.fromkeys(values)) for key,values in plan.items()}
+    return deploy_uninstall.uninstall_plan(sys.modules[__name__], names,purge)
 
 
 def uninstall(names, *, purge=False, dry_run=False, ack=False):
-    plan = uninstall_plan(names,purge)
-    for kind,values in plan.items():
-        print(f'{kind}: '+(', '.join(x[0] if kind=='images' else x for x in values) or '(none)'))
-    print('Preserved: host .env / .hub settings, backups, upstream checkout and bind-mounted checkpoints.')
-    print('Catalogue registrations are not changed; removed generators appear offline until reinstalled or removed in WebUI.')
-    if not purge:print('Named data/model volumes are preserved.')
-    else:print('WARNING: listed volumes contain irreplaceable catalogue data/signing keys or model caches; deletion is permanent.')
-    if dry_run or not any(plan.values()):return
-    confirm(ack,'Uninstall listed Docker resources? Active jobs may be interrupted. Continue?')
-    # No force, no global prune, no -v on container removal. Docker refuses
-    # resources still in use. Re-check images/networks after container removal.
-    for cid in plan['containers']:
-        docker('stop',cid)
-        docker('rm',cid)
-    for ref,image_id in plan['images']:
-        if docker_lines('ps','-aq','--filter',f'ancestor={image_id}'):
-            print(f'Keeping image {ref}: referenced by another container.');continue
-        # Avoid deleting a tag that was changed since planning.
-        current=[json.loads(row) for row in docker_lines('image','ls','--no-trunc','--format','{{json .}}')]
-        matching=[row for row in current if row['ID']==image_id]
-        if ref==image_id:
-            if not matching or any((r['Repository'],r['Tag'])!=('<none>','<none>') for r in matching):
-                print(f'Keeping image {ref}: no longer dangling or absent.');continue
-        elif not any(f"{r['Repository']}:{r['Tag']}"==ref for r in matching):
-            print(f'Keeping image {ref}: tag changed or absent.');continue
-        docker('image','rm',ref)
-    for name in plan['networks']:
-        if docker_lines('network','inspect','--format','{{range .Containers}}{{println .Name}}{{end}}',name):
-            print(f'Keeping network {name}: connected containers remain.');continue
-        docker('network','rm',name)
-    for name in plan['volumes']:
-        if docker_lines('ps','-aq','--filter',f'volume={name}'):
-            print(f'Keeping volume {name}: referenced by another container.');continue
-        docker('volume','rm',name)
-    print('Uninstall finished. Re-run with --dry-run to inspect remaining matching resources.')
+    return deploy_uninstall.uninstall(sys.modules[__name__], names,purge=purge,dry_run=dry_run,ack=ack)
 
 
 def select():
@@ -821,18 +617,70 @@ def parser():
     s.add_argument('--accept-idol-licenses',action='store_true');s.add_argument('--accept-unisharp-nc',action='store_true')
     s.add_argument('--checkpoint',help='Existing verified UniSHARP checkpoint; otherwise download')
     s.add_argument('--art-root',help='Existing GaussianArt checkout containing pinned tag')
-    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall'))
+    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall','version','check-update','update','rollback','verify-backup'))
     m.add_argument('services',nargs='*',metavar='SERVICE');m.add_argument('--ack-stop',action='store_true',help='Acknowledge interruption of active jobs for restart/backup')
     m.add_argument('--port',type=port_number,help='New published host port for port action')
     m.add_argument('--bind',help='New IPv4 host address for bind action')
     m.add_argument('--purge-data',action='store_true',help='Uninstall: permanently delete selected labelled Docker data/model volumes')
     m.add_argument('--dry-run',action='store_true',help='Uninstall: list targets without deleting them')
+    m.add_argument('--target',help='Update: exact release tag')
+    m.add_argument('--include-preview',action='store_true',help='Check-update: include preview and release candidates')
+    m.add_argument('--local-tag',action='store_true',help='Update: use an explicitly reviewed local tag (development only)')
+    m.add_argument('--apply',action='store_true',help='Update/rollback: apply the plan; also requires --ack-stop')
+    m.add_argument('--backup-dir',type=Path,help='Verify-backup: directory containing a complete backup')
     return p
 
 
 def main(argv=None):
     os.umask(0o077)
     args=parser().parse_args(argv)
+    d=sys.modules[__name__]
+    if args.mode=='manage':
+        action=args.action
+        if args.apply and action not in ('update','rollback'):raise DeployError('--apply requires update or rollback')
+        if (args.target or args.local_tag) and action!='update':raise DeployError('--target and --local-tag require update')
+        if args.include_preview and action!='check-update':raise DeployError('--include-preview requires check-update')
+        if args.backup_dir and action!='verify-backup':raise DeployError('--backup-dir requires verify-backup')
+        if action in ('version','check-update','update','rollback','verify-backup'):
+            if args.purge_data or args.dry_run or args.port is not None or args.bind is not None:
+                raise DeployError('Unsupported option for maintenance command')
+            if STATE.is_symlink():raise DeployError('Invalid state directory')
+            if action=='version':
+                names=args.services or list(NAMES)
+                if any(n not in NAMES for n in names):raise DeployError('Choose a managed service')
+                return deploy_update.describe(d,names)
+            if action=='check-update':
+                if args.services:raise DeployError('check-update takes no service arguments')
+                return deploy_update.check_update(d,args.include_preview)
+            if action=='verify-backup':
+                if args.services or not args.backup_dir:raise DeployError('Specify --backup-dir DIRECTORY')
+                meta=deploy_backup.verify(args.backup_dir)
+                print('Backup verified:',meta['project'], 'contents:',meta['contents']);return
+            names=args.services or (['server'] if action=='update' and not args.apply else [])
+            if len(names)!=1 or names[0] not in NAMES:raise DeployError('Choose exactly one managed service')
+            def execute():
+                if action=='update':return deploy_update.update(d,names[0],args.target,args.apply,args.ack_stop,args.local_tag)
+                return deploy_update.rollback(d,names[0],args.apply,args.ack_stop)
+            if not args.apply:return execute()
+            with deploy_state.operation_lock(d):return execute()
+        readonly=action in ('status','logs','test-llm') or (action=='uninstall' and args.dry_run)
+    else:readonly=False
+    if readonly:return legacy_main(args)
+    if STATE.is_symlink():raise DeployError('Invalid state directory')
+    with deploy_state.operation_lock(d):
+        # A pending transaction must not be silently overwritten by setup or restart.
+        selected=args.services or list(NAMES)
+        if selected==['all']:selected=list(NAMES)
+        if not (args.mode=='manage' and args.action=='stop'):
+            for n in selected:
+                if n in NAMES:
+                    j=deploy_update.recover_record(d,n)
+                    if j and j['status'] not in ('committed','rolled-back'):
+                        raise DeployError(f'{n}: unresolved update; inspect recovery record and use rollback')
+        return legacy_main(args)
+
+
+def legacy_main(args):
     names=args.services or (select() if args.mode=='setup' else list(NAMES) if args.action=='status' else ['server'] if args.action=='backup' else [])
     if args.mode=='manage' and args.action=='uninstall' and names==['all']:names=list(NAMES)
     if not names or any(x not in NAMES for x in names):raise DeployError('Choose server, idol, unisharp or gaussianart')
@@ -935,5 +783,7 @@ if __name__=='__main__':
     try:main()
     except (DeployError,OSError,ValueError) as e:
         print('ERROR: '+str(e),file=sys.stderr);sys.exit(1)
+    except (sqlite3.Error,tarfile.TarError,KeyError,TypeError,SyntaxError):
+        print('ERROR: Invalid or unreadable maintenance data; inspect the private state and backups locally.',file=sys.stderr);sys.exit(1)
     except KeyboardInterrupt:
-        print('\nInterrupted; existing services and volumes retained.',file=sys.stderr);sys.exit(130)
+        print('\nInterrupted; inspect manage.sh status and any recovery record. Volumes are not deleted.',file=sys.stderr);sys.exit(130)

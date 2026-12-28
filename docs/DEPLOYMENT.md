@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.5.0-preview1 — Docker deployment / 導入・運用
+# GaussianSplat-Hub v0.5.1-dev1 — Docker deployment / 導入・運用
 
 This is a source-only preview. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Existing REST/Generator API, database schema, signatures and formats are unchanged. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 
@@ -71,7 +71,7 @@ bash manage.sh hide idol --ack-stop
 
 Before migrating, stop submissions, finish/cancel active jobs and wait for remote cleanup. Back up the native data directory or existing volume, API key env and signing identity together. Native Server stays supported; `data/` is NOT copied into Docker and setup refuses nonempty local `data/` for new catalogues. Data in other checkouts or custom `GS_DATA_DIR` cannot be detected. Do not switch your production client to a new empty Docker catalogue unintentionally. Native-to-Docker migration and backup restoration remain manual, requiring explicit review and verification.
 
-Fresh catalogue Compose project is `gaussiansplat-server` (old identity intentional); volume `gaussiansplat-server_gs_data`. For an existing labelled volume, inspect `docker volume ls --filter label=com.docker.compose.volume=gs_data` and use the actual old project name, with its original `.env`: `bash setup.sh server --server-project OLD_PROJECT`. The CLI records that choice in `.hub/server-project`; changing it is refused. If multiple catalogues exist, choose explicitly. This does not recreate an existing container or change the volume. For upgrades of existing containers, use the original Compose configuration/project and manually review build/recreation after backup. An old running service at a conflicting port is not stopped automatically. Do not rename volumes or Compose projects merely because the product brand changed. Generator projects retain existing names (`gaussiansplat-idol`, `gaussiansplat-unisharp`); Art managed here uses `gaussiansplat-gaussianart`.
+Fresh catalogue Compose project is `gaussiansplat-server` (old identity intentional); volume `gaussiansplat-server_gs_data`. For an existing labelled volume, inspect `docker volume ls --filter label=com.docker.compose.volume=gs_data` and use the actual old project name, with its original `.env`: `bash setup.sh server --server-project OLD_PROJECT`. The CLI records that choice in `.hub/server-project`; changing it is refused. If multiple catalogues exist, choose explicitly. This does not recreate an existing container or change the volume. For image-only upgrades of existing managed containers, see [maintenance](MAINTENANCE.md). Compose recipe changes still require manual migration. An old running service at a conflicting port is not stopped automatically. Do not rename volumes or Compose projects merely because the product brand changed. Generator projects retain existing names (`gaussiansplat-idol`, `gaussiansplat-unisharp`); Art managed here uses `gaussiansplat-gaussianart`.
 
 ## Operation / 運用
 
@@ -90,9 +90,14 @@ Fresh catalogue Compose project is `gaussiansplat-server` (old identity intentio
 | `bash manage.sh register gaussianart` | Register/refresh a local-network service |
 | `bash manage.sh uninstall idol --dry-run` | Inspect uninstall targets (no mutation) |
 | `bash manage.sh uninstall all --ack-stop` | Remove managed Docker services and images, keep data |
-| `bash manage.sh backup server --ack-stop` | Stop catalogue, archive whole `/data` and `.env`, restart if previously running |
+| `bash manage.sh version` | Show source and running image identities |
+| `bash manage.sh check-update --include-preview` | Read published release information |
+| `bash manage.sh update server --target TAG` | Plan a single-service image update |
+| `bash manage.sh rollback server` | Plan recovery of the last managed update |
+| `bash manage.sh backup server --ack-stop` | Stop catalogue, verify data/config archive, restart if previously running |
+| `bash manage.sh verify-backup --backup-dir DIRECTORY` | Verify backup integrity without Docker changes |
 
-Backups are private under `.hub/backups/` and include API keys, SQLite DB, assets and private signing key; copy securely off-host. Only directories with `COMPLETE` are successful. Verify `sha256sum -c SHA256SUMS` and practice restoring to an isolated catalogue before relying on them; restoration/production upgrades are intentionally not automated in dev4. `manage.sh restart` does not rebuild or pull new versions. `stop`, `restart`, backup and remote jobs can disrupt active work; the acknowledgement is not a job-drain mechanism. Do not use `down -v`, `docker system prune --volumes`, or delete `.hub` in normal operation. No global Docker cleanup or automatic GitHub writes from the deployment tools. Publication is separate (see RELEASE-CHECK.md).
+Backups are private under `.hub/backups/` and contain secrets. See [backup and recovery](BACKUP-RESTORE.md) and [maintenance](MAINTENANCE.md) for the dev1 format, scoped update and rollback. Do not overwrite production data automatically. `manage.sh restart` does not rebuild; managed image pins are respected. `--ack-stop` is an operator acknowledgement, not a forced admission barrier. Finish jobs and pause all clients before maintenance. Do not use `down -v`, global Docker prune, or delete `.hub` in normal operation. No GitHub writes are performed by deployment tools. Publication is separate (see RELEASE-CHECK.md).
 
 ## Scope / 今後の開発
 

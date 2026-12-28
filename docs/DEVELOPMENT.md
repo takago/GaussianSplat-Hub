@@ -25,3 +25,11 @@ Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest
 ## Browser Viewer
 
 Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` in web-viewer; then `python web-viewer/install.py` from the root. Generated static assets and node_modules are not tracked.
+
+## Maintenance module boundaries (dev1)
+
+`tools/deploy.py` retains the CLI and existing Docker/setup operations. `deploy_state.py` handles private atomic writes, per-user locking and image pins; `deploy_release.py` handles version/tag discovery; `deploy_backup.py` handles snapshot verification; `deploy_update.py` handles the scoped image transaction; `deploy_art.py` and `deploy_uninstall.py` handle independent Art configuration and label-scoped removal. The existing facade keeps legacy command entry points and test stubs stable.
+
+Run `python -m pytest -q tests/test_deploy.py tests/test_maintenance.py tests/test_art_llm.py` for the focused maintenance suite. Its Docker orchestration tests use mocks; the actual SQLite/archive integrity tests use local fixtures. Do not confuse these with Docker/GPU acceptance.
+
+Server, generator API and browser logic remain unchanged except for version strings. Broad refactoring of job dispatch, Viewer and model dependencies is intentionally deferred to avoid coupling it with deployment/recovery changes. Historical design documents remain for reproducibility.

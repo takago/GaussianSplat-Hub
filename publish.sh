@@ -2,8 +2,8 @@
 # Publish a reviewed source-only preview; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.5.0-preview1
-base=1bfc2b2dd8495bd60a6c429a1ee1ca920902f662
+tag=v0.5.1-dev1
+base=1b78bb0a86582ac170a1ffc5e805c55d34b7eac6
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 fail(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -74,12 +74,13 @@ if [[ $mode == prepare ]]; then
   echo "Prepared locally; nothing pushed. Commit: $head"
   echo 'Complete docs/RELEASE-CHECK.md before publishing.'; exit 0
 fi
+[[ $tag != *-dev* ]] || fail 'Development build: publication disabled until a reviewed preview version is prepared'
 [[ -f $state && $(cat "$state") == "$head" ]] || fail 'Run prepare for current HEAD first'
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Preview tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.4.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.4.0-preview1 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.4.0-preview1'
+[[ $(git rev-parse 'v0.5.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.5.0-preview1 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.5.0-preview1'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

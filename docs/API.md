@@ -52,16 +52,17 @@ Existing image jobs and the signed manifest schema remain compatible. All new en
 | Method | Path | Purpose |
 |---|---|---|
 | GET | /v1/services | Registered service metadata (never returns API keys) |
-| POST | /v1/services | Register JSON `name`, `url` (HTTP(S) origin), `model`, `api_key`, optional `allow_http`, `accept_noncommercial` |
+| POST | /v1/services/discover | Probe a trusted origin using `url`, `api_key`, `allow_http`; return allowlisted model descriptors only (no persistence) |
+| POST | /v1/services | Register JSON `name`, `url` (HTTP(S) origin), `api_key`, optional legacy `model`, optional `allow_http`, `accept_noncommercial` |
 | POST | /v1/services/{id}/test | Authenticated capability and connectivity test |
 | DELETE | /v1/services/{id} | Remove registration; does not stop the remote service; reject active jobs |
-| GET | /v1/generators | Available registered services, `enabled`, `items` |
-| POST | /v1/jobs | `name`, `service_id` and image/model parameters or text `prompt`, `quality`, optional `seed`; 202 |
+| GET | /v1/generators | Flattened advertised model choices, `enabled`, `items`; same service ID may appear with multiple model IDs |
+| POST | /v1/jobs | `name`, `service_id`, `model` (required for automatic services) and image/model parameters or allowlisted GaussianArt free/circle fields; 202 |
 | GET | /v1/jobs | Job list (`limit`, `offset`) |
 | GET | /v1/jobs/{id} | Job state/result; result UUID equals local job UUID |
 | POST | /v1/jobs/{id}/cancel | Cancel local publication and request remote cancellation |
 | DELETE | /v1/jobs/{id} | Remove terminal history/input after remote cleanup; published model is retained |
 
-Service registrations are immutable; delete/re-register to change URL or key after active jobs finish. Connection status is a recent observed result, not proof of GPU or model readiness. `unknown` when no observation within 60 seconds. Input parameters are documented in [GENERATOR-API.md](GENERATOR-API.md). The content server forwards a local UUID as the remote job ID. Completed outputs are published under `/v1/scenes/{id}` or `/v1/objects/{id}`. The content server validates descriptors, bytes, SHA-256, format, and applicable count/SH/camera constraints before signing. There is no inbound `/internal/worker/` API anymore. See [GENERATORS.md](GENERATORS.md) for migration and deployment.
+Service registrations are immutable; delete/re-register to change URL or key after active jobs finish. Connection status is a recent observed result, not proof of GPU or model readiness. `unknown` when no observation within 60 seconds. Input parameters are documented in [GENERATOR-API.md](GENERATOR-API.md). For legacy client-issued IDs the local UUID is forwarded as `job_id`. For `job_id_policy: server` text services the local UUID becomes `Idempotency-Key`, and the returned remote UUID is stored separately. Completed outputs are published under `/v1/scenes/{id}` or `/v1/objects/{id}`. The content server validates descriptors, bytes, SHA-256, format, and applicable count/SH/camera constraints before signing. There is no inbound `/internal/worker/` API anymore. See [GENERATORS.md](GENERATORS.md) for migration and deployment.
 
-GaussianArt v0.1.0 text models publish SPZ or animated GLB to Objects; see [integration](GAUSSIANART-DEV4.md). Prompts stay in authenticated job history, not the public manifest.
+GaussianArt v0.1.5 free and circle models publish SPZ or animated GLB to Objects; see [integration](V040-DEV2.md). Service discovery adds `available` and validated `parameters` without changing catalogue manifests. Image registrations preserve their existing queue semantics; text selection requires a recent successful probe (60 seconds), and the dispatcher independently rechecks current capabilities before remote submission. `/v1/services` returns one row per automatic registration with `models`; `/v1/generators` flattens recent advertised choices. An automatic registration with an expired cache is omitted until refreshed. Legacy explicit per-model rows remain readable and can be consolidated with a single automatic registration at the same origin/key while idle. Text submissions reject unknown, duplicate or model-inapplicable fields. Prompt and inscriptions stay in authenticated job history, not the public manifest; artworks may reveal them.

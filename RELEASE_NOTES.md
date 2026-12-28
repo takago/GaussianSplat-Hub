@@ -1,14 +1,19 @@
-# GaussianSplat-Server v0.3.0-preview1
+# GaussianSplat-Server v0.4.0-preview1
 
-Source-only pre-release. Adds an integrated browser Viewer and catalogue editing, and connects to independent GaussianArt v0.1.0 text generators. Server CPU-only; browser rendering uses the client GPU. No generated assets or model weights bundled. v0.1.0 remains the stable release.
+Source-only pre-release based on v0.3.0-preview1 and the developer-tested v0.4.0-dev2. The CPU catalogue remains independent of any generator. Stable v0.1.0 remains available.
 
-## Changes since v0.2.0-preview1
+## Highlights
 
-- Local Three.js r188 Viewer: SPZ v4 and supported Gaussian GLB, animation playback, scene/object controls, camera selection, fullscreen, PNG capture. WebGPU or WebGL2; no runtime CDN. Build locally using Node and the committed lockfile; Node not required at runtime.
-- Edit metadata, move Scene/Object without changing model bytes or UUID, detect duplicate names within a collection, edit/capture thumbnails, increment manifest revision and re-sign. Preserve scene camera privately when moved to Object; restore on moving back. Back up data before upgrading; restore that backup before downgrading.
-- Optional GaussianArt v0.1.0 integration: text-to-static SPZ and animated GLB; separate service, keys, LLM configuration and Docker image. Validates downloaded result length, SHA-256, format and count before publication. Existing image/SPZ services and Generator API v1 remain supported. No GaussianArt implementation in the Server.
-- Updated native installation, pinned viewer dependency, source allowlist, release tests, and optional Docker recipes.
+- GaussianArt v0.1.5 integration: four allowlisted free/circle SPZ/GLB modes, validated capability discovery, inscriptions, optional LLM themes and model-specific inputs.
+- Register each service origin and key once. Discover allowed models automatically and select service/model independently. Preserve legacy image adapters and migrate idle per-model registrations without changing local job/content UUIDs.
+- Support both legacy client-issued and new server-issued remote job IDs. Store remote IDs independently; use bounded Idempotency-Key retries, correct remote cancellation and cleanup, and never silently resubmit a known accepted lost job.
+- Independent GaussianArt Docker deployment with upstream host CA trust; explicit verified sample import of seven upstream animated GLBs. No embedded generator code, LLM credentials, or sample binaries.
+- Preserve catalogue API, signing and model formats, Three.js Viewer and existing GaussianSplat-DotNet compatibility. Release preparation checks source inventory, versions, and regression tests.
+
+## Upgrade
+
+Stop the old catalogue, finish/cancel generator jobs and allow cleanup, and back up `.env` and the entire data directory including signing key. Retain the existing data path and keys. Install dependencies and rebuild the Viewer. Register a generator once (or consolidate idle legacy registrations with identical credentials/HTTP policy). Restore the complete backup before downgrading. See [README](README.md), [Japanese README](README.ja.md), [Generator API](docs/GENERATOR-API.md), [GaussianArt](docs/GAUSSIANART.md) and [deployment](docs/GENERATORS.md).
 
 ## Verification and limitations
 
-The developer reported the dev4-fix1 integration running locally, after native Viewer and catalogue-edit checks. This preview is not a claim of exhaustive browser/GPU, static SPZ generation, real Idol/UniSHARP inference, encoder parity, Docker runtime, remote TLS or Quest interoperability testing. Release preparation runs the full Python test suite and JavaScript tests and builds the Viewer locally. Optional pinned encoder tests may be deferred only with the explicit preview flag. UI refinement and broader performance/compatibility testing remain future work. See [release checklist](docs/RELEASE-CHECK.md), [GaussianArt integration](docs/GAUSSIANART-DEV4.md) and [security](docs/SECURITY.md).
+The developer confirmed actual GaussianArt Docker service startup and invocation from dev2 on separate hosts. Earlier development tests exercised the real native GaussianArt v0.1.4 API (identical service source in v0.1.5), offline circle GLB generation, signed publication/cleanup, seven v0.1.4 samples and browser form behaviour. Release-candidate regression: 184 Python tests passed, four known official-encoder-dependent tests skipped; all 27 JavaScript tests passed. The locked Viewer dependency download/build must be rechecked in local release preparation (network DNS unavailable in the authoring environment). Actual Idol/UniSHARP GPU inference, their Docker builds, full catalogue Docker execution, real LLM/free generation, official SPZ encoding, actual browser GPU drawing, generated-model Quest playback and production remote TLS require additional acceptance testing. This release is a preview, not a claim of complete production validation. UniSHARP non-commercial conditions apply. See [release checklist](docs/RELEASE-CHECK.md).

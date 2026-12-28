@@ -3,12 +3,22 @@ import hashlib
 import json
 import re
 import time
+import uuid
 from urllib.parse import urlsplit
 import httpx
-from .generator_protocol import API_VERSION, ASSETS, model_info
+from .generator_protocol import API_VERSION, ASSETS, CATALOG_MODELS, TEXT_MODELS, model_info, checked_art_schema
 
 
 class ProtocolError(ValueError):pass
+
+
+def validate_remote_id(value,policy,local_id):
+    if not isinstance(value,str):raise ProtocolError('Invalid remote job ID')
+    try: parsed=uuid.UUID(value)
+    except ValueError:raise ProtocolError('Invalid remote job ID') from None
+    if str(parsed)!=value or (policy=='server' and parsed.version!=4) or (policy=='client' and value!=local_id):
+        raise ProtocolError('Invalid remote job ID')
+    return value
 
 
 def validate_origin(value,allow_http=False):
@@ -43,15 +53,37 @@ class GeneratorClient:
             except (UnicodeError,ValueError):raise ProtocolError('Invalid JSON response') from None
             if not isinstance(value,dict):raise ProtocolError('Expected JSON object')
             return value
-    def probe(self,model):
+    def discover(self):
         info=self.json('GET','/v1/info')
         if info.get('api')!=API_VERSION or not isinstance(info.get('models'),list):raise ProtocolError('Incompatible Generator API version')
-        expected=model_info(model)
-        if not any(isinstance(m,dict) and all(m.get(k)==v for k,v in expected.items()) and (expected['format']!='glb' or 'spz_version' not in m) for m in info['models']):raise ProtocolError('Configured model or capabilities unavailable')
-        return True
+        self.job_id_policy=info.get('job_id_policy','client')
+        if self.job_id_policy not in ('client','server'):raise ProtocolError('Unsupported job ID policy')
+        self.result_ttl=info.get('result_ttl_seconds',3600)
+        if type(self.result_ttl) is not int or not 1<=self.result_ttl<=86400:raise ProtocolError('Invalid result TTL')
+        supported={}; seen=set()
+        for m in info['models']:
+            if not isinstance(m,dict) or not isinstance(m.get('id'),str):continue
+            model=m['id']
+            if model not in CATALOG_MODELS or self.job_id_policy=='server' and model not in TEXT_MODELS:continue
+            if model in seen:raise ProtocolError('Duplicate generator model descriptor')
+            seen.add(model)
+            expected=model_info(model)
+            if not all(type(m.get(k)) is type(v) and m[k]==v for k,v in expected.items()) or (expected['format']=='glb' and 'spz_version' in m):continue
+            if model in TEXT_MODELS:
+                try:expected['parameters']=checked_art_schema(model,m.get('parameters'))
+                except ValueError:continue
+            supported[model]=expected
+        return supported
+    def probe(self,model):
+        supported=self.discover()
+        if model not in supported:raise ProtocolError('Configured model or capabilities unavailable')
+        return supported[model].get('parameters')
     def submit(self,id,model,params,image):
         if model_info(model)['input']=='text':
+            if getattr(self,'job_id_policy','client')=='server':
+                return self.json('POST','/v1/jobs',data={'model':model,**params},headers={'Idempotency-Key':id})
             return self.json('POST','/v1/jobs',data={'job_id':id,'model':model,**params})
+        if getattr(self,'job_id_policy','client')!='client':raise ProtocolError('Unsupported image job ID policy')
         with image.open('rb') as f:
             return self.json('POST','/v1/jobs',data={'job_id':id,'model':model,**params},files={'image':('input.image',f,'application/octet-stream')})
     def status(self,id):return self.json('GET',f'/v1/jobs/{id}')

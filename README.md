@@ -1,8 +1,8 @@
-# GaussianSplat-Server v0.3.0-preview1
+# GaussianSplat-Server v0.4.0-preview1
 
 A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).
 
-**Source preview:** core catalogue requires no GPU or generation service. Optional Idol / UniSHARP inference and Docker recipes are experimental and not yet GPU/runtime-verified. v0.1.0 remains the stable release.
+**Source-only pre-release:** GaussianArt remote service invocation was confirmed by the developer. Idol / UniSHARP GPU inference and full catalogue Docker operation remain experimental and unverified. v0.1.0 remains the stable release.
 
 [日本語の導入・運用ガイド](README.ja.md)
 
@@ -43,18 +43,30 @@ Connect to the catalogue, then select 閲覧 (View) or 編集 (Edit). Playback s
 | Idol | Object / SPZ | independent GPU service |
 | UniSHARP | Scene / SPZ (photo or 2:1 panorama) | independent GPU service, non-commercial |
 | Mock | existing SPZ fixture | CPU test only |
-| GaussianArt v0.1.0 | text → static SPZ / animated GLB | independent CPU service + external LLM |
+| GaussianArt v0.1.5 | free art / parametric circles → SPZ or animated GLB | independent CPU service; LLM optional for circles |
 
-Each GPU service has its own Dockerfile, Compose configuration, runtime environment and key. Start only the desired service, locally or remotely. Register its origin, model ID and dedicated API key in **Services**, select it in Generate, and monitor Jobs. Completed results are validated, stored and signed by the catalogue. No Worker Manager or remote start/stop; service operators control their own processes. With no services registered, normal catalogue use is unaffected.
+Each generator is independent. Register its origin and dedicated API key **once** in Services; the Server discovers its supported models automatically. Select the service and generation method/output format in Generate. No per-model registration is required, including for GaussianArt. A refresh discovers changes in the upstream model list. The Server preserves the local catalogue ID independently of the remote job ID. Image services retain the legacy client-issued job contract. Monitor Jobs; completed results are validated, stored and signed. No remote start/stop; operators control their services. See [migration and API details](docs/V040-DEV2.md).
 
 - [Generator setup, mock tests, native and Docker](docs/GENERATORS.md)
 - [Generator API v1](docs/GENERATOR-API.md)
 - [Idol](docs/IDOL.md) and [UniSHARP](docs/UNISHARP.md) dependencies, upstream pins and licenses
 
-See [GaussianArt integration](docs/GAUSSIANART-DEV4.md) for the released upstream and setup.
+### GaussianArt (native or Docker)
+
+Use the separate [GaussianArt v0.1.5](https://github.com/takago/GaussianArt/tree/v0.1.5) checkout on the generator host. Configure its private `.env` (dedicated key, optional LLM, suitable bind address). Use its own `docker compose up -d --build` or native service. On the catalogue, register its reachable origin and key once. No rebuild is necessary when Art already runs elsewhere. See [GaussianArt deployment](docs/GAUSSIANART.md), including optional local image helper, host CA trust and remote networking. Circles work without an LLM; free generation requires one. SPZ requires the official encoder. No per-job LLM overrides.
+
+Import the seven upstream release GLBs without duplicating binaries in this repository:
+
+```sh
+python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples
+# With the catalogue running and GS_API_KEY set (or enter it at the prompt):
+python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples --apply
+```
+
+The default is a dry run. All source hashes and geometry are checked; identical names and hashes are skipped. No automatic download or overwrite. Use Contents → Objects → 閲覧 to open registered artwork.
 
 ## Operation and development
 
 Default loopback-only and authenticated reads/writes; optional public read. Remote access requires trusted HTTPS and restricted firewall. Back up the database, assets and signing key together. One process per catalogue. See [delivery API](docs/API.md), [security](docs/SECURITY.md), [development/tests](docs/DEVELOPMENT.md), [release notes](RELEASE_NOTES.md) and [third-party notices](THIRD-PARTY-NOTICES.md).
 
-Legacy dev2/dev3 Pull workers are discontinued. Stop them before upgrading; incomplete legacy jobs become failed and must be resubmitted. Real GPU inference, encoder parity, Docker execution, browser regression, remote TLS and generated-model Quest playback require further verification. GaussianArt v0.1.0 is supported as an optional independent text generator; multi-view reconstruction is deferred. UI refinement, static SPZ generation, broad GPU/Quest and Docker testing remain pending.
+Legacy v0.2 development Pull workers are discontinued. Stop them before upgrading; incomplete legacy jobs become failed and must be resubmitted. Real GPU inference, encoder parity, full catalogue/GPU Docker execution, remote TLS and generated-model Quest playback require further verification. The new server-issued ID contract is verified against the actual GaussianArt v0.1.4 CPU service without an LLM; the v0.1.5 service.py blob is identical. The seven v0.1.4 samples were imported and downloaded with signatures verified. Browser DOM and format tests passed; actual GPU rendering, real LLM/free generation, official static SPZ encoding, broad GPU/Quest and Docker testing remain stable-release gates. Multi-view reconstruction is deferred.

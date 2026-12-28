@@ -16,3 +16,9 @@ idol-test:
 .PHONY: unisharp-test
 unisharp-test:
 	$(PYTHON) -m pytest -q tests/test_unisharp.py
+
+.PHONY: gaussianart-image gaussianart-test
+gaussianart-image:
+	bash tools/build-gaussianart-image.sh "$(ART_ROOT)"
+gaussianart-test:
+	$(PYTHON) -m pytest -q tests/test_gaussianart.py tests/test_gaussianart_v013.py tests/test_gaussianart_v015.py

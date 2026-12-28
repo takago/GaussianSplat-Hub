@@ -1,4 +1,4 @@
-# Optional generator services (preview1)
+# Optional generator services (v0.4.0-preview1)
 
 ## Architecture and migration
 
@@ -45,7 +45,7 @@ python -m generators.idol.worker serve --generator mock-scene \
   --port 8102 --fixture "$HOME/Downloads/train.spz"
 ```
 
-Use any valid extension-free SPZ v4 as fixture instead of train. These services return existing geometry, not a reconstruction. In `http://127.0.0.1:8001/`, connect using `.env`'s administrator key, then Services: register name `Mock Object`, URL `http://127.0.0.1:8101`, model `mock`, key from `.env.mock`. For Mock Scene use port 8102 and model `mock-scene`. Use connection test. In Generate choose the service, upload an image, enter a name, submit. Scene input may be an opaque ordinary photo or 2:1 ERP panorama. Wait for Jobs completion; Contents displays `[MOCK]` in the correct collection. Add `--mock-delay 15` when starting the mock to exercise cancellation. Stop a service; existing contents remain accessible. Remote cleanup can take a few polling rounds before job-history deletion is allowed. The generated catalogue entry remains after history deletion. Don't expose the development server or mock fixtures publicly.
+Use any valid extension-free SPZ v4 as fixture instead of train. These services return existing geometry, not a reconstruction. In `http://127.0.0.1:8001/`, connect using `.env`'s administrator key, then Services: register name `Mock Object`, URL `http://127.0.0.1:8101`, key from `.env.mock`. For Mock Scene use port 8102. Models are discovered automatically. Use connection test. In Generate choose the service, upload an image, enter a name, submit. Scene input may be an opaque ordinary photo or 2:1 ERP panorama. Wait for Jobs completion; Contents displays `[MOCK]` in the correct collection. Add `--mock-delay 15` when starting the mock to exercise cancellation. Stop a service; existing contents remain accessible. Remote cleanup can take a few polling rounds before job-history deletion is allowed. The generated catalogue entry remains after history deletion. Don't expose the development server or mock fixtures publicly.
 
 ## Independent Idol service (GPU, unverified recipe)
 
@@ -60,9 +60,9 @@ python -m generators.idol.worker download --accept-model-licenses
 python -m generators.idol.worker serve --generator idol --port 8101
 ```
 
-Model is loaded on demand and kept for 300 seconds of idle time by default; `--idle-seconds 0` unloads after each job. It may retain the CUDA context until process exit. Use the Generator API directly or register `idol` at the service origin in the CPU server. Actual GPU inference and model compatibility are not yet verified.
+Model is loaded on demand and kept for 300 seconds of idle time by default; `--idle-seconds 0` unloads after each job. It may retain the CUDA context until process exit. Use the Generator API directly or register the service origin once in the CPU server. Actual GPU inference and model compatibility are not yet verified.
 
-Docker candidate (in a checkout on the GPU host). Create a private `.env.idol` with `GS_IDOL_KEY` set to a distinct strong key, review upstream model licenses, then:
+Docker candidate (in a checkout on the GPU host). Install NVIDIA Container Toolkit and confirm `nvidia-smi` works on the host. Create a private `.env.idol` with a distinct strong `GS_IDOL_KEY` (e.g. `openssl rand -hex 32`), `GS_IDOL_BIND` and `GS_IDOL_PORT` if needed. Keep file mode 0600. Review upstream model licenses, then:
 
 ```sh
 docker compose --env-file .env.idol -f compose.idol.yaml build
@@ -70,7 +70,7 @@ docker compose --env-file .env.idol -f compose.idol.yaml run --rm idol download 
 docker compose --env-file .env.idol -f compose.idol.yaml up -d
 ```
 
-Idol Docker port 8101, bound to 127.0.0.1 on host by default. Cache is persistent, no catalogue volume. Use `docker compose ... stop` for shutdown. GPU base/wheels target CUDA 12.8 x86-64 by default, not a tested DGX Spark ARM64 recipe. Actual image build and GPU operation are unverified.
+Verify `curl -fsS http://127.0.0.1:8101/health`; then discover/register the reachable origin in Services with the Idol key and submit an image at 32768 Gaussians before testing larger sizes. Health is only liveness. Idol Docker port 8101, bound to 127.0.0.1 on host by default. Cache is persistent, no catalogue volume. Use `docker compose ... stop` for shutdown. GPU base/wheels target CUDA 12.8 x86-64 by default, not a tested DGX Spark ARM64 recipe. Actual image build and GPU operation are unverified.
 
 ## Independent UniSHARP service (GPU, non-commercial, unverified recipe)
 
@@ -92,7 +92,11 @@ Docker candidate: private `.env.unisharp` containing distinct `GS_UNISHARP_KEY`,
 docker compose --env-file .env.unisharp -f compose.unisharp.yaml up -d --build
 ```
 
-UniSHARP port 8102, loopback default. Uses a child process per job, not a warm model. The official preview rendering path and upstream UniK3D loader compatibility remain GPU verification gates. Register `unisharp` in Services and acknowledge the non-commercial terms. No fisheye support in v1 despite upstream capabilities. Both services can run independently; no inter-service VRAM scheduling, so do not oversubscribe a shared GPU.
+UniSHARP port 8102, loopback default. Uses a child process per job, not a warm model. The official preview rendering path and upstream UniK3D loader compatibility remain GPU verification gates. Register the service origin once in Services and acknowledge the non-commercial terms. No fisheye support in v1 despite upstream capabilities. Both services can run independently; no inter-service VRAM scheduling, so do not oversubscribe a shared GPU.
+
+## Independent GaussianArt service (CPU)
+
+Use [GaussianArt deployment](GAUSSIANART.md) and its upstream v0.1.5 Compose. Register once at the reachable origin (default port 8103), regardless of how many models are advertised. LLM optional for magic circles. Never copy the generator key into a public release or the catalogue key into a generator.
 
 ## Remote/same-host networking
 
@@ -102,4 +106,4 @@ The CPU server is the HTTP client. Native services on the same machine use `http
 
 One content-server process and one inference thread per generator service. Local queue and generation-service registrations persist in SQLite; generator jobs/results are ephemeral and retained for 3600 seconds or until explicit cleanup. Successful download/validation/commit triggers remote cleanup. Local cancellation blocks publication even if inference cannot immediately stop. Offline cleanup retries; removing a service after cancelling active jobs abandons cleanup, leaving the remote TTL to clear retained files. History deletion is blocked while cleanup is pending. Restore backups, not a previous executable, to downgrade. The dispatcher uses one sequential polling loop across services; GPU services can infer concurrently but a slow/unreachable endpoint may delay other polling. No multi-tenant authorization, quota-based global storage scheduling, remote shell, auto GPU management or arbitrary model IDs. Job inputs remain in the CPU job directory until history deletion. Per-job timeouts are cooperative; network delays can extend an iteration. GPU process kill/restart is an operator action. Secrets are stored in the catalogue DB with restrictive file mode, not encrypted at rest.
 
-Non-preview release gates: real Idol and UniSHARP inference, actual official SPZ parity, GPU timing and memory, Docker build/runtime, browser operation, Quest display (including orientation/camera and quality), deployment TLS. CPU mocks do not exercise any actual model inference. Keep existing models, `.env`, signing identity and Viewer API unchanged. GaussianArt and multi-view reconstruction are deferred.
+Non-preview release gates: real Idol and UniSHARP inference, actual official SPZ parity, GPU timing and memory, Docker build/runtime, browser operation, Quest display (including orientation/camera and quality), deployment TLS. CPU mocks do not exercise any actual model inference. Keep existing models, `.env`, signing identity and Viewer API unchanged. GaussianArt v0.1.5 is an independent CPU generator; see [current integration and Docker recipe](GAUSSIANART.md). Register each origin once; model IDs are discovered and selected in Generate. Multi-view reconstruction is deferred.

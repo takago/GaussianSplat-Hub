@@ -28,3 +28,11 @@ Jobs, input images, and service configuration are administrator-only even with p
 ## Preview1 editing and browser Viewer
 
 Geometry remains immutable; edits create a new signed manifest revision. Old revisions may be replayed; no revocation guarantee. Thumbnail blobs are internal hash-named files with stable wire names. Back up all files and DB together. Browser static code is local and the renderer receives model bytes rather than credentials; use trusted HTTPS or loopback for Web Crypto. A same-origin fetched public key is not an independent trust anchor. Do not expose writable Viewer assets. The text prompt is retained in admin-only job parameters and may be revealed by generated artwork; never include secrets.
+
+## v0.4.0-dev1 discovery and samples
+
+Administrator discovery accepts only a configured HTTP(S) origin and dedicated generator key; it uses the existing origin, redirect, proxy and TLS checks. Supported model IDs and metadata are matched to the pinned local contract. No provider settings, credentials or unknown metadata are forwarded. Job forms reject unknown and duplicate fields. Dispatch rechecks the advertised fields before sending a job; a capability change cannot silently enable an LLM parameter. The sample tool pins the v0.1.3–v0.1.5 release manifest SHA-256 values and verifies each local GLB before an explicit authenticated import. It never downloads from a manifest-provided URL, overwrites content, or auto-registers on startup. Existing catalogue authorization, signatures, format verification and storage remain unchanged.
+
+## v0.4.0-preview1
+
+Automatic discovery does not expand the allowlist or bypass noncommercial acknowledgement. The local UUID and persisted remote UUID are distinct for server-issued jobs; only a validated remote ID is used in fixed result paths. An Idempotency-Key contains the local job UUID, not credentials; remote restart/expiration can invalidate retry deduplication. Keep TLS verification enabled and do not send credentials over public plaintext HTTP. Back up before consolidating legacy service records. See [dev2](V040-DEV2.md).

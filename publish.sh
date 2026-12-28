@@ -2,8 +2,8 @@
 # Publish a reviewed source-only preview; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Server
-tag=v0.3.0-preview1
-base=77f0d57f7a2aea11fbaebc56297a4e4f2ec40540
+tag=v0.4.0-preview1
+base=112064f132cc5be6d4df9cc2b9eb557425b068df
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 fail(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -14,7 +14,8 @@ bash publish.sh prepare [--allow-missing-spz]
 bash publish.sh publish --linux-verified --gpu-unverified --docker-unverified
 prepare: local source/test checks; never pushes. Use --allow-missing-spz only
          for the source preview if the official encoder is not installed.
-publish: fast-forward main and create a new preview tag atomically, then a
+publish: acknowledge unverified Idol/UniSHARP GPU and catalogue Docker tests;
+         fast-forward main and create a new preview tag atomically, then a
          GitHub pre-release. See docs/RELEASE-CHECK.md for manual checks.
 HELP
 exit 0;; esac
@@ -55,7 +56,7 @@ check_tree(){
   [[ -z $(git status --porcelain) ]] || fail 'Commit/review source changes first'
   for x in rebase-apply rebase-merge MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do [[ ! -e $(git rev-parse --git-path "$x") ]] || fail 'Finish pending Git operation'; done
   "$python" tools/check-release.py tree
-  [[ $("$python" -c 'from server import __version__; print(__version__)') == "${tag#v}" ]] || fail 'Source version mismatch'
+  "$python" tools/check-release.py version
   # Verify published baseline before mutating remote refs, not during offline preparation.
 }
 check_tree
@@ -65,7 +66,7 @@ if [[ $mode == prepare ]]; then
   "$python" tools/check-release.py encoder "$@"
   (cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund && npm test) | tee test-logs/release-web-tests.log
   "$python" web-viewer/install.py
-  "$python" -m pytest -q tests web-viewer/tests/test_serve.py --junitxml=test-logs/release-tests.xml
+  "$python" -m pytest -q tests web-viewer/tests/test_serve.py --junitxml=test-logs/release-tests.xml | tee test-logs/release-python-tests.log
   "$python" tools/check-release.py tests "$@"
   check_tree
   [[ $(git rev-parse HEAD) == "$head" ]] || fail 'HEAD changed during prepare'
@@ -77,8 +78,8 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Preview tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.2.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.2.0-preview1 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.2.0-preview1'
+[[ $(git rev-parse 'v0.3.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.3.0-preview1 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.3.0-preview1'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

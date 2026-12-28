@@ -9,6 +9,7 @@ __pycache__/
 
 .env.*
 !.env.example
+!.env.gaussianart.example
 /test-logs/
 *.log
 *.splat

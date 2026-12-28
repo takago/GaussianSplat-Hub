@@ -2,6 +2,7 @@
 """Small release checks; no networking and no service/data mutation."""
 import argparse
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -97,7 +98,9 @@ web-viewer/tests/catalog_browser_mock.py
 web-viewer/tests/content-edit.test.mjs
 web-viewer/tests/formats.test.mjs
 web-viewer/tests/test_serve.py
-'''.splitlines())
+'''.splitlines()) | {'docs/V040-DEV1.md','tests/test_gaussianart_v013.py','tests/test_gaussianart_v015.py','docs/V040-DEV2.md','tools/build-gaussianart-image.sh',
+                      'tools/import-gaussianart-samples.py','tools/test-gaussianart-live.py',
+                      'web-viewer/tests/generation_form_browser.py','docs/GAUSSIANART.md'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -120,6 +123,20 @@ def tree():
     print('Source allowlist: PASS')
 
 
+def version():
+    expected = '0.4.0-preview1'
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from server import __version__
+    package = json.loads(Path('web-viewer/package.json').read_text())
+    lock = json.loads(Path('web-viewer/package-lock.json').read_text())
+    if any(v != expected for v in (__version__, package['version'], lock['version'], lock['packages']['']['version'])):
+        raise SystemExit('Release version mismatch')
+    for name in ('README.md', 'README.ja.md', 'RELEASE_NOTES.md', 'web-viewer/src/index.html'):
+        if 'v' + expected not in Path(name).read_text():
+            raise SystemExit(f'Release version missing: {name}')
+    print('Release version consistency: PASS')
+
+
 def encoder(allow_missing):
     if importlib.util.find_spec('spz') is None and allow_missing:
         print('Official SPZ encoder absent: preview exception explicitly enabled')
@@ -132,8 +149,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 144 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 144+ cases collected, no failures/errors')
+    if len(cases) < 188 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 188+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')
@@ -142,11 +159,13 @@ def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('check', choices=('tree', 'encoder', 'tests'))
+    parser.add_argument('check', choices=('tree', 'version', 'encoder', 'tests'))
     parser.add_argument('--allow-missing-spz', action='store_true')
     args = parser.parse_args()
     if args.check == 'tree':
         tree()
+    elif args.check == 'version':
+        version()
     elif args.check == 'encoder':
         encoder(args.allow_missing_spz)
     else:

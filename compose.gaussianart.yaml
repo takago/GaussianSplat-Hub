@@ -5,8 +5,23 @@ services:
     image: ${GAUSSIANART_IMAGE:?Set a reviewed, pinned GaussianArt service image}
     env_file:
       - ${GAUSSIANART_SERVICE_ENV:?Set the independent GaussianArt service env file}
+    environment:
+      SSL_CERT_FILE: /etc/ssl/certs/host-ca-certificates.crt
+    volumes:
+      - type: bind
+        source: "${GS_ART_HOST_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+        target: /etc/ssl/certs/host-ca-certificates.crt
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
-      - "127.0.0.1:8103:8103"
+      - "${GS_ART_BIND:-127.0.0.1}:${GS_ART_PORT:-8103}:8103"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     init: true
     restart: unless-stopped
     # No shared catalogue data, signing keys, Docker socket or GPU devices.

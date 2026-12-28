@@ -1,10 +1,10 @@
-# GaussianSplat-Server v0.3.0-preview1
+# GaussianSplat-Server v0.4.0-preview1
 
 SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.2のViewerと連携します．
 
-> ソース公開のプレビュー版です．本体はGPU不要です．生成サービスのGPU実推論およびDocker実行は未検証です．v0.1.0は安定版として維持します．
+> ソース公開のプレビュー版です．本体はGPU不要です．GaussianArtの別ホストDocker起動とServerからの呼び出しを開発者が確認しました．Idol・UniSHARPの実GPU推論とDocker，本体のDocker実行は未検証です．v0.1.0は安定版として維持します．
 
-## Docker Compose（未検証の導入手順）
+## Docker Compose（Server本体の未検証導入手順）
 
 LinuxでDocker EngineとComposeプラグインを用意してください．
 
@@ -42,7 +42,7 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 ## LANからの接続と認証
 
-既定はlocalhost限定・全API認証必須・配信署名ONです．別端末への公開は `.env` の `GS_BIND` をLAN側のIPに変更し，ファイアウォールとTLSリバースプロキシを設定してください．本構成はTLS終端を含みません．平文HTTPでBearerキーをネットワークに流さないでください．公開読み取りを明示的に許可するには `GS_PUBLIC_READ=1`（登録・削除は常に認証必須）とします．
+既定はlocalhost限定・全API認証必須・配信署名ONです．Dockerで別端末へ公開する場合は `.env` の `GS_BIND` をLAN側のIPに変更し（ネイティブ起動ではuvicornの `--host` を別途指定），ファイアウォールとTLSリバースプロキシを設定してください．本構成はTLS終端を含みません．平文HTTPでBearerキーをネットワークに流さないでください．公開読み取りを明示的に許可するには `GS_PUBLIC_READ=1`（登録・削除は常に認証必須）とします．
 
 | 設定 | 既定 | 意味 |
 |---|---|---|
@@ -83,16 +83,60 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 | Idol | 単一画像 → Object / SPZ v4 | 独立GPUサービス |
 | UniSHARP | 通常写真・360°ERP → Scene / SPZ v4 | 独立GPUサービス・非商用 |
 | Mock | 既存SPZによる通信・登録試験 | CPU・開発専用 |
-| GaussianArt v0.1.0 | テキスト → 静的SPZ / 動的GLB | 独立CPUサービス・外部LLM |
+| GaussianArt v0.1.5 | 自由生成・魔法陣 → 静的SPZ / 動的GLB | 独立CPUサービス・魔法陣のLLMは任意 |
 
-生成サービスはそれぞれ独立したDockerfileとCompose設定を使用し，同一ホストまたは別ホストで起動できます．Web管理画面の **Services** で接続先・モデル・生成サービス専用APIキーを登録し，Generateで選択します．ジョブ管理と生成結果の検証・署名・自動登録はCPUサーバが担当します．生成サービスがない場合でもContentsはそのまま利用できます．リモートプロセスの起動・停止は管理者が行い，Worker Managerは設けません．
+生成サービスは独立した実行環境を持ちます．Web管理画面の **Services** で接続先・専用APIキーをサービスごとに1回登録すると，利用可能な生成モデルを自動取得します．Generateでサービスと生成方式・出力形式を選択します．GaussianArtの4モデルを個別登録する必要はありません．モデルの追加・削除は接続テスト／更新で反映されます．ローカルの作品IDとリモートのジョブIDを分離し，旧画像生成APIも維持します．ジョブ管理・結果検証・署名・自動登録はServerが担当します．既存の個別登録は，ジョブとリモート削除完了後，同じURL・キーで1回登録すると統合できます．詳細：[dev2開発資料](docs/V040-DEV2.md)．
 
 - [生成サービスの導入・試験手順（preview1）](docs/GENERATORS.md)
 - [共通Generator API v1仕様](docs/GENERATOR-API.md)
 - [Idol単体生成・モデル固定・属性変換](docs/IDOL.md)
 - [UniSHARPのライセンス・座標系・変換仕様](docs/UNISHARP.md)
 
-旧dev2/dev3ワーカーは更新前に停止してください．既存の登録済みモデル・署名秘密鍵・データベース・`.env`は維持します．旧方式の未完了ジョブは失敗として残り，再投入が必要です．生成サービスの接続先は新規登録してください．
+旧v0.2開発版のPullワーカーは更新前に停止してください．既存の登録済みモデル・署名秘密鍵・データベース・`.env`は維持します．旧方式の未完了ジョブは失敗として残り，再投入が必要です．既存の接続先は維持されます．
+
+## IdolのDocker導入（GPUホスト・実機未検証）
+
+NVIDIA Container ToolkitとDocker Composeを用意し，`nvidia-smi` でGPUを確認します．GPUホストの本リポジトリ内に，独立したキーを持つ `.env.idol` を作成してください（既存ファイルは上書きしません）．固定モデルのライセンスを確認した上で実行します．
+
+```sh
+umask 077
+if [ ! -e .env.idol ]; then
+  (set -C; printf 'GS_IDOL_KEY=%s\nGS_IDOL_BIND=127.0.0.1\nGS_IDOL_PORT=8101\n' "$(openssl rand -hex 32)" > .env.idol)
+fi
+docker compose --env-file .env.idol -f compose.idol.yaml build
+docker compose --env-file .env.idol -f compose.idol.yaml run --rm idol download --accept-model-licenses
+docker compose --env-file .env.idol -f compose.idol.yaml up -d
+curl -fsS http://127.0.0.1:8101/health
+```
+
+別マシンから接続する場合は適切なバインドアドレス・ファイアウォール・HTTPSを構成し，Servicesに接続先と `GS_IDOL_KEY` を1回登録します．最初は32768 Gaussianで試験します．GPUイメージの既定はCUDA 12.8/x86_64向けで，ARM64やDGX Spark向けの検証済みレシピではありません．UniSHARPについても[導入手順](docs/GENERATORS.md)を参照してください．
+
+## GaussianArt v0.1.5の導入
+
+GaussianArtはIdol・UniSHARPと同じ生成サービス層に属する独立CPUエンジンです．LLM・日本語文字・魔法陣生成はGaussianArt側で行い，Serverはジョブと作品の管理・配信を担当します．ネイティブ起動とDocker運用の両方に対応する構成です．LLMのURL，モデル，APIキー，推論レベル等はGaussianArtの.envで管理し，Serverから変更しません．
+
+生成ホストでGaussianArt自身のDockerfile・Composeを使用します．例えばdarkmoonで起動済みであれば，Server側のイメージ構築は不要です．新規導入時は次の手順を使います．
+
+```sh
+git clone --branch v0.1.5 https://github.com/takago/GaussianArt.git
+cd GaussianArt
+cp -n .env.example .env
+chmod 600 .env
+# 専用GS_GENERATOR_KEY，LLM接続設定，必要なバインドを.envに設定
+docker compose up -d --build
+curl -fsS http://127.0.0.1:8103/health
+```
+
+Servicesで到達可能な接続先（例：閉域開発環境の `http://darkmoon:8103`）を1回登録します．同一ホストのネイティブServerなら `http://127.0.0.1:8103` を使用できます．リモート通信は検証済みHTTPSを推奨し，閉域HTTPは明示許可と接続元制限を行います．上流ComposeはホストCAを読み取り専用マウントします．詳細：[GaussianArt導入](docs/GAUSSIANART.md)．任意のServer側ビルド補助も残しています．
+
+### 生成済み7作品の登録
+
+```sh
+python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples
+python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples --apply
+```
+
+1行目はローカル検証のみです．2行目は稼働中のServerに作品を登録します．`GS_API_KEY` は環境変数または非表示の入力で与えます．SHA-256と実際のGLB構造を検証し，同名・同一内容の作品は再登録しません．自動ダウンロードや上書きは行いません．ContentsのObjectsから閲覧できます．
 
 ## 開発・試験
 
@@ -100,4 +144,4 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 ## 現状と今後
 
-CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回のプレビュー版はCPU上の模擬生成サービスによるHTTP統合試験に加え，Web Viewer・コンテンツ編集・GaussianArt連携を対象とします．GPU実推論・公式SPZ実変換・Dockerビルド／起動・今回のQuest実機試験は未確認です．UniSHARPのコード・モデルの非商用条件を守ってください．今回はソースのみのプレビュー版です．GPU実機検証後に正式版を検討します．GaussianArt v0.1.0との連携を追加し，dev4-fix1の動作をユーザ環境で確認しました．静的SPZ生成・Docker・Quest連携の追加検証，UI改善，多視点再構築は今後の課題です．詳細：[GaussianArt連携](docs/GAUSSIANART-DEV4.md)．
+CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回，GaussianArtの別ホストDocker起動とdev2からの呼び出しを開発者が確認しました．開発環境ではv0.1.4（v0.1.5とservice.pyのGit blobが同一）のLLMなし魔法陣生成と7作品の登録・署名・配信，ブラウザフォーム試験を確認済みです．Idol・UniSHARPのGPU実推論とDocker，Server本体のDocker，公式SPZ実変換，実LLM自由生成，GPU描画，今回のQuest実機試験は未検証です．UniSHARPの非商用条件を守ってください．まずソースのみのプレビュー版を公開し，GPU実機検証後に正式版を検討します．詳細：[公開手順](docs/RELEASE-CHECK.md)．

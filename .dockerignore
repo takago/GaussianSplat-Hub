@@ -35,3 +35,13 @@ web-viewer/dist
 web-viewer/dist.tmp
 server/web/viewer-dist.tmp
 server/web/viewer-dist
+
+.hub
+**/.hub
+*.key
+*.pfx
+*.db
+*.sqlite
+*.log
+
+.cli-venv

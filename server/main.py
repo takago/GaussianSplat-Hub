@@ -38,7 +38,7 @@ def create_app(config=None):
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:
         c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)');c.commit()
-    app=FastAPI(title='GaussianSplat-Server',version=__version__,docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key)
+    app=FastAPI(title='GaussianSplat-Hub',version=__version__,docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key)
     @app.exception_handler(RequestValidationError)
     async def validation_error(request,exc):
         # FastAPI/Pydantic normally echo the invalid input, which can include

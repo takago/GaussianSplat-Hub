@@ -10,7 +10,10 @@ RUN git clone https://github.com/Insta360-Research-Team/UniSHARP.git /opt/UniSHA
 COPY generators/unisharp/constraints.txt /tmp/constraints.txt
 COPY requirements-convert.txt /tmp/spz.txt
 COPY requirements-generator-api.txt /tmp/api.txt
-RUN pip install --no-cache-dir torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 xformers==0.0.32.post2 --index-url https://download.pytorch.org/whl/cu128 && pip install --no-cache-dir -c /tmp/constraints.txt -r /opt/UniSHARP/requirements.txt -r /opt/UniSHARP/UniK3D/requirements.txt -r /tmp/spz.txt -r /tmp/api.txt httpx==0.28.1 && pip check
+RUN pip install --no-cache-dir torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 xformers==0.0.32.post2 --index-url https://download.pytorch.org/whl/cu128
+RUN pip install --no-cache-dir -c /tmp/constraints.txt -r /opt/UniSHARP/requirements.txt -r /opt/UniSHARP/UniK3D/requirements.txt -r /tmp/api.txt httpx==0.28.1
+COPY tools/cmake/zstd /opt/gs-cmake/zstd
+RUN CMAKE_ARGS="-Dzstd_DIR=/opt/gs-cmake/zstd -DSPZ_BUILD_TOOLS=OFF" pip install --no-cache-dir -c /tmp/constraints.txt -r /tmp/spz.txt && pip check && python -c "import spz"
 RUN groupadd -g 10001 gsworker && useradd -u 10001 -g gsworker -m gsworker && mkdir -p /opt/UniSHARP/checkpoints /opt/UniSHARP/UniK3D/checkpoints /cache && chown -R gsworker:gsworker /opt/UniSHARP /cache
 WORKDIR /app
 COPY generators ./generators

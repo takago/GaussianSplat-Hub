@@ -1,10 +1,28 @@
-# GaussianSplat-Server v0.4.0-preview1
+# GaussianSplat-Hub v0.5.0-preview1
 
+
+Inspect cleanup with `bash manage.sh uninstall all --dry-run`; remove the selected managed Docker resources with `bash manage.sh uninstall all --ack-stop`. Data/model volumes are retained unless `--purge-data` is explicitly requested. [Uninstall details](docs/DEPLOYMENT.md#uninstall--アンインストール).
 A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).
 
-**Source-only pre-release:** GaussianArt remote service invocation was confirmed by the developer. Idol / UniSHARP GPU inference and full catalogue Docker operation remain experimental and unverified. v0.1.0 remains the stable release.
+**Source-only preview:** The operator confirmed Hub Docker operation and generation with GaussianArt, Idol (including a tempura rice bowl photograph) and UniSHARP in the dev6 deployment. These are smoke checks, not comprehensive performance or production validation. v0.1.0 remains the stable release.
 
 [日本語の導入・運用ガイド](README.ja.md)
+
+## Docker quick start
+
+Formerly GaussianSplat-Server. From a checkout of this preview, with Linux, Python 3.11+, Docker Engine and Compose v2:
+
+```sh
+bash setup.sh server
+bash setup.sh idol --accept-idol-licenses
+bash setup.sh unisharp --accept-unisharp-nc
+bash setup.sh gaussianart
+bash manage.sh status
+```
+
+Review each upstream license before supplying acceptance flags. Select only needed services. For a fresh single-host deployment: `bash setup.sh server gaussianart --local` installs and registers GaussianArt using a private Docker network. Add a local generator later with `bash setup.sh idol --local` (after license review); it registers automatically if the managed local Hub is running. GPU probes use the service image only, with no extra diagnostic image. For separated hosts, set `--bind <host IPv4>` on first setup, restrict access, use trusted HTTPS, and register the generator origin once in Services. Existing `.env` files and catalogue volume identities are preserved; native data migration is manual. See [deployment and maintenance guide](docs/DEPLOYMENT.md). Broader GPU compatibility, performance and recovery tests remain pending.
+
+Use `bash setup.sh server --port 8080` for a custom published port or `--auto-port` to opt in to the next free port. New `--local` generators have no published host port. Existing containers require explicit `manage.sh port`, `manage.sh bind` or `manage.sh hide` and acknowledgement of job interruption. Use the WebUI remotely; the existing REST API remains available for application integration and future MCP. The separate content CLI has been removed. On the generator host, interactive Art setup offers LLM or offline mode. Change settings with `bash manage.sh config gaussianart`, and test the running container with `bash manage.sh test-llm gaussianart`. See [deployment](docs/DEPLOYMENT.md#gaussianart-llm-configuration).
 
 ## Quick start (Linux)
 
@@ -23,14 +41,14 @@ make run PYTHON=python
 
 Open `http://127.0.0.1:8000/` and enter the private `GS_API_KEY` in `.env`. Upload a SPZ/GLB into Scene or Object. Optional PLY/SPLAT conversion (RDF source coordinates) requires the pinned official encoder: `python -m pip install -r requirements-convert.txt` and restart. Building it requires compiler, CMake and development libraries (see Japanese guide). Native default data directory is `data/`; `GS_DATA_DIR` overrides it. `/docs` exposes OpenAPI.
 
-## Docker Compose (unverified recipe)
+## Docker Compose (manual alternative)
 
 ```sh
 bash tools/init-env.sh
 docker compose up -d --build
 ```
 
-CPU-only Docker includes the conversion dependency. Data and signing identity persist in the named volume; never use `down -v` unless deleting data is intended. Stop and back up the existing data directory/volume and `.env` before upgrading. Keep the existing Compose project name. Native Linux and Quest retrieval were confirmed on the earlier release; Docker build/run is deferred.
+CPU-only Docker includes the conversion dependency. Data and signing identity persist in the named volume; never use `down -v` unless deleting data is intended. Stop and back up the existing data directory/volume and `.env` before upgrading. Keep the existing Compose project name. Native Linux and Quest retrieval were confirmed on the earlier release; The managed Docker deployment was confirmed in dev6.
 
 ## Browser Viewer and catalogue editing
 
@@ -69,4 +87,4 @@ The default is a dry run. All source hashes and geometry are checked; identical 
 
 Default loopback-only and authenticated reads/writes; optional public read. Remote access requires trusted HTTPS and restricted firewall. Back up the database, assets and signing key together. One process per catalogue. See [delivery API](docs/API.md), [security](docs/SECURITY.md), [development/tests](docs/DEVELOPMENT.md), [release notes](RELEASE_NOTES.md) and [third-party notices](THIRD-PARTY-NOTICES.md).
 
-Legacy v0.2 development Pull workers are discontinued. Stop them before upgrading; incomplete legacy jobs become failed and must be resubmitted. Real GPU inference, encoder parity, full catalogue/GPU Docker execution, remote TLS and generated-model Quest playback require further verification. The new server-issued ID contract is verified against the actual GaussianArt v0.1.4 CPU service without an LLM; the v0.1.5 service.py blob is identical. The seven v0.1.4 samples were imported and downloaded with signatures verified. Browser DOM and format tests passed; actual GPU rendering, real LLM/free generation, official static SPZ encoding, broad GPU/Quest and Docker testing remain stable-release gates. Multi-view reconstruction is deferred.
+Legacy v0.2 development Pull workers are discontinued. Stop them before upgrading; incomplete legacy jobs become failed and must be resubmitted. Broader GPU compatibility, encoder parity, remote TLS and generated-model Quest playback require further verification. The new server-issued ID contract is verified against the actual GaussianArt v0.1.4 CPU service without an LLM; the v0.1.5 service.py blob is identical. The seven v0.1.4 samples were imported and downloaded with signatures verified. Browser DOM and format tests passed; actual GPU rendering, real LLM/free generation, official static SPZ encoding, broad GPU/Quest and Docker testing remain stable-release gates. Multi-view reconstruction is deferred.

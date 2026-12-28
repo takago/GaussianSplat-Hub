@@ -4,6 +4,8 @@ GaussianArt is an independent CPU generator, at the same layer as Idol and UniSH
 
 ## Deploy on the generator host
 
+For Hub-managed Docker installation and LLM testing see [deployment and LLM configuration](DEPLOYMENT.md#gaussianart-llm-configuration). The upstream independent deployment below remains supported.
+
 Use GaussianArt's own Dockerfile and Compose file. The catalogue does not need to build an image when the generator already runs on another host.
 
 ```sh

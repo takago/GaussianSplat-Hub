@@ -36,3 +36,8 @@ __pycache__/
 *.pth
 *.safetensors
 *.onnx
+
+# Host-specific deployment state, credentials, weights and backups.
+/.hub/
+
+/.cli-venv/

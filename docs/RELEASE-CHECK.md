@@ -1,26 +1,28 @@
-# v0.4.0-preview1 release checklist
+# v0.5.0-preview1 release checklist
 
-Source-only pre-release from official v0.3.0-preview1 (`112064f132cc5be6d4df9cc2b9eb557425b068df`). Stable v0.1.0 and all old tags remain unchanged. Review the complete source diff; no secrets, model assets, weights, database or generated Viewer files belong in the commit. Stop the catalogue and back up `.env`, database, signing key and all asset/job directories together before upgrading a real installation. Finish/cancel jobs and allow remote cleanup before upgrading a generator. Restore the complete backup before downgrading.
+Source-only pre-release from official v0.4.0-preview1 (`1bfc2b2dd8495bd60a6c429a1ee1ca920902f662`), preserving the dev6 runtime implementation. Rename the existing GitHub repository to `takago/GaussianSplat-Hub` (repository ID 1512792319), not a new repository. Historical tags and stable release remain intact. Review the source diff; no secrets, model assets, weights, database or generated Viewer files belong in the commit. Keep Docker project/volume names, `.env` and `.hub`. Back up data, keys and configuration together before deployment changes. Finish/cancel jobs and allow cleanup first.
 
 ## Prepare (local only)
 
-Use a clean committed checkout descending from v0.3.0-preview1. Activate Python 3.12/3.13 venv, install `requirements-dev.txt` and have Node.js 22+/npm available. Use the same interpreter for all steps (e.g. `PYTHON=python bash publish.sh prepare`).
+Use a clean committed checkout descending from v0.4.0-preview1. A separate release-test checkout and Python 3.12/3.13 venv are recommended; install `requirements-dev.txt` and use Node.js 22+/npm. Docker deployment itself does not require a host venv or Node.
 
 ```sh
 PYTHON=python bash publish.sh prepare --allow-missing-spz
 ```
 
-Omit `--allow-missing-spz` if the pinned encoder is installed; it is required for a stable release. The explicit preview exception permits exactly the four known encoder-dependent skips if `spz` is absent. The script checks the tracked file allowlist, version consistency, locked npm install, JS tests, Viewer build, and full Python suite (at least 188 cases). Any other skip, failure, or source change stops preparation. Review `test-logs/`; successful preparation records the exact tested HEAD. No remote writes occur in this step.
+Omit the flag if the pinned encoder is installed. The preview exception allows exactly four known encoder-dependent skips when `spz` is absent. Checks: source inventory, version, locked npm install, JavaScript, Viewer build, entire Python suite (at least 265 cases). Failures, unexpected skips or source changes stop preparation. Review `test-logs/`; successful preparation records the exact tested HEAD. No remote writes.
 
-## Native acceptance
+## Operator acceptance
 
-Use a disposable catalogue. Confirm authenticated import, list/download and signing, metadata/thumbnail changes, existing Scene/Object behaviour, and Web Viewer controls. Register GaussianArt once, refresh advertised models, submit a supported generation and confirm job completion/registered output. Developer reported actual dev2 remote-service invocation; record additional results only when performed. Run mock image regression if possible. Do not claim static SPZ, real LLM generation, browser GPU/Quest playback, remote production TLS, or GPU inference without testing. The preview intentionally defers actual Idol and UniSHARP GPU/Docker tests and full catalogue Docker testing.
+The operator reported successful dev6 Docker deployment and GaussianArt, Idol and UniSHARP generation. Confirm these smoke checks apply to the source being released. No claim of broad GPU compatibility, quantitative quality, full encoder parity, production TLS, backup restore or new Quest playback is made. No runtime refactoring is included.
 
-## Publish (remote write, operator action)
+## Rename and publish (remote writes, operator action)
+
+Check `gh auth status` and the repository ID first. Rename in GitHub Settings or use `gh api --method PATCH repos/takago/GaussianSplat-Server -f name=GaussianSplat-Hub`. Do not recreate the old repository name. Update origin fetch and push URLs, retaining the chosen transport. Do not change Docker project or volume names. Then:
 
 ```sh
 PYTHON=python bash publish.sh --check-origin
-PYTHON=python bash publish.sh publish --linux-verified --gpu-unverified --docker-unverified
+PYTHON=python bash publish.sh publish --docker-verified --generators-verified
 ```
 
-`--linux-verified` acknowledges the native checks; `--gpu-unverified` and `--docker-unverified` acknowledge pending GPU-generator and full catalogue Docker coverage (not a denial of GaussianArt service startup). GitHub CLI authentication and repository write access are required. The script verifies origin fetch/push identity, the official base tag, remote main ancestry, local preparation and clean HEAD. It pushes main and a new annotated tag atomically without force, then creates a GitHub **pre-release**. Existing tags/releases are never overwritten. If a push or release creation fails, inspect remote state; do not delete tags or force-push to retry. Keep logs local. No live data, existing `.env`, or running Docker services are modified by publication.
+Flags acknowledge operator smoke checks, not full coverage. The publisher verifies name and numeric ID, origin identity, official base tag, remote main ancestry, preparation and clean HEAD. It pushes main and a new annotated tag atomically without force, then creates a GitHub pre-release. Existing tags/releases are never overwritten. If push or release creation fails, inspect remote state; do not delete tags or force-push to retry. No live containers, volumes or deployment configuration are modified by publication.

@@ -100,7 +100,9 @@ web-viewer/tests/formats.test.mjs
 web-viewer/tests/test_serve.py
 '''.splitlines()) | {'docs/V040-DEV1.md','tests/test_gaussianart_v013.py','tests/test_gaussianart_v015.py','docs/V040-DEV2.md','tools/build-gaussianart-image.sh',
                       'tools/import-gaussianart-samples.py','tools/test-gaussianart-live.py',
-                      'web-viewer/tests/generation_form_browser.py','docs/GAUSSIANART.md'}
+                      'web-viewer/tests/generation_form_browser.py','docs/GAUSSIANART.md',
+                      'setup.sh','manage.sh','tools/deploy.py','tests/test_deploy.py','docs/DEPLOYMENT.md','CITATION.cff',
+                      'tools/art_llm_probe.py','tests/test_art_llm.py','tools/cmake/zstd/zstdConfig.cmake','tests/test_spz_build.py'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -124,7 +126,7 @@ def tree():
 
 
 def version():
-    expected = '0.4.0-preview1'
+    expected = '0.5.0-preview1'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())
@@ -149,8 +151,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 188 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 188+ cases collected, no failures/errors')
+    if len(cases) < 265 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 265+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

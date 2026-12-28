@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use GaussianSplat-Hub in research, please cite the software and the exact version used. Cite the upstream models and libraries separately."
+title: GaussianSplat-Hub
+type: software
+authors:
+  - name: "Takago Laboratory, Kanazawa Institute of Technology"
+repository-code: https://github.com/takago/GaussianSplat-Hub
+license: MIT
+version: 0.5.0-preview1

@@ -1,8 +1,10 @@
-# Optional generator services (v0.4.0-preview1)
+# Optional generator services (GaussianSplat-Hub v0.5.0-preview1)
+
+For the new local operator CLI see [DEPLOYMENT.md](DEPLOYMENT.md). The manual recipes below remain supported.
 
 ## Architecture and migration
 
-`GaussianSplat-Server` is the CPU-only catalogue, signing and delivery server. It can run by itself. The independent Generator API servers process requests; do not mount content-server data, signing keys or administrator credentials on them. No Pull workers, inbound worker endpoints, worker manager, automatic process startup or Docker socket integration. Same API for local and remote origins. See [API v1](GENERATOR-API.md).
+`GaussianSplat-Hub` (formerly GaussianSplat-Server) is the CPU-only catalogue, signing and delivery server. It can run by itself. The independent Generator API servers process requests; do not mount content-server data, signing keys or administrator credentials on them. No Pull workers, inbound worker endpoints, worker manager, automatic process startup or Docker socket integration. Same API for local and remote origins. See [API v1](GENERATOR-API.md).
 
 Stop previous dev2/dev3 pull workers and the CPU server before upgrading to preview1. Back up the data directory (database, assets and signing key) and `.env` together. Old incomplete jobs become `failed` with `legacy_pull_job`; completed catalogue entries and signatures are unchanged. The old `GS_WORKER_TOKEN`, `GS_WORKER_URL`, `GS_ENABLE_UNISHARP` and `.env.worker` are no longer used. Register new services instead. Existing `.env` and data directory remain valid. Do not run older server code against the migrated data without restoring its backup.
 
@@ -47,7 +49,7 @@ python -m generators.idol.worker serve --generator mock-scene \
 
 Use any valid extension-free SPZ v4 as fixture instead of train. These services return existing geometry, not a reconstruction. In `http://127.0.0.1:8001/`, connect using `.env`'s administrator key, then Services: register name `Mock Object`, URL `http://127.0.0.1:8101`, key from `.env.mock`. For Mock Scene use port 8102. Models are discovered automatically. Use connection test. In Generate choose the service, upload an image, enter a name, submit. Scene input may be an opaque ordinary photo or 2:1 ERP panorama. Wait for Jobs completion; Contents displays `[MOCK]` in the correct collection. Add `--mock-delay 15` when starting the mock to exercise cancellation. Stop a service; existing contents remain accessible. Remote cleanup can take a few polling rounds before job-history deletion is allowed. The generated catalogue entry remains after history deletion. Don't expose the development server or mock fixtures publicly.
 
-## Independent Idol service (GPU, unverified recipe)
+## Independent Idol service (GPU, manual recipe)
 
 Use Python 3.12 and a compatible CUDA PyTorch installation in a separate `.idol-venv`. See [Idol preparation, revisions, licenses and standalone generate](IDOL.md). In addition to Idol requirements and the pinned SPZ library, install `requirements-generator-api.txt`. From the repository root:
 
@@ -70,9 +72,9 @@ docker compose --env-file .env.idol -f compose.idol.yaml run --rm idol download 
 docker compose --env-file .env.idol -f compose.idol.yaml up -d
 ```
 
-Verify `curl -fsS http://127.0.0.1:8101/health`; then discover/register the reachable origin in Services with the Idol key and submit an image at 32768 Gaussians before testing larger sizes. Health is only liveness. Idol Docker port 8101, bound to 127.0.0.1 on host by default. Cache is persistent, no catalogue volume. Use `docker compose ... stop` for shutdown. GPU base/wheels target CUDA 12.8 x86-64 by default, not a tested DGX Spark ARM64 recipe. Actual image build and GPU operation are unverified.
+Verify `curl -fsS http://127.0.0.1:8101/health`; then discover/register the reachable origin in Services with the Idol key and submit an image at 32768 Gaussians before testing larger sizes. Health is only liveness. Idol Docker port 8101, bound to 127.0.0.1 on host by default. Cache is persistent, no catalogue volume. Use `docker compose ... stop` for shutdown. GPU base/wheels target CUDA 12.8 x86-64 by default, not a tested DGX Spark ARM64 recipe. Managed Docker generation was reported working in dev6; broader compatibility and the separate manual recipe require further verification.
 
-## Independent UniSHARP service (GPU, non-commercial, unverified recipe)
+## Independent UniSHARP service (GPU, non-commercial, manual recipe)
 
 Review [UniSHARP and UniK3D license/provenance and native environment setup](UNISHARP.md), including pinned checkpoint SHA-256. Use separate `.unisharp-venv`; after installing the upstream dependencies and pinned SPZ, additionally install `requirements-generator-api.txt`. From repo root:
 

@@ -1,6 +1,6 @@
 # Idol — standalone generation and implementation notes
 
-For the independent API server and Docker deployment, see [GENERATORS.md](GENERATORS.md). GPU execution remains unverified.
+For the independent API server and Docker deployment, see [GENERATORS.md](GENERATORS.md). Managed Docker generation was reported working in dev6; the standalone recipe and numerical parity remain to be validated.
 
 ## Native GPU environment (recommended first)
 

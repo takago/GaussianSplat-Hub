@@ -11,12 +11,14 @@ FROM python:3.12-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential cmake zlib1g-dev libzstd-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY requirements.txt requirements-convert.txt ./
-RUN pip wheel --no-cache-dir -w /wheels -r requirements.txt -r requirements-convert.txt
+RUN pip wheel --no-cache-dir -w /wheels -r requirements.txt
+COPY tools/cmake/zstd /opt/gs-cmake/zstd
+RUN CMAKE_ARGS="-Dzstd_DIR=/opt/gs-cmake/zstd -DSPZ_BUILD_TOOLS=OFF" pip wheel --no-cache-dir -w /wheels -r requirements-convert.txt
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libzstd1 libstdc++6 zlib1g && rm -rf /var/lib/apt/lists/* && groupadd -g 10001 gs && useradd -u 10001 -g gs -m gs && mkdir /data && chown gs:gs /data
 COPY --from=builder /wheels /wheels
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt spz && rm -rf /wheels
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt spz && python -c "import spz" && rm -rf /wheels
 WORKDIR /app
 COPY server ./server
 COPY --from=webbuild /src/web-viewer/dist ./server/web/viewer-dist

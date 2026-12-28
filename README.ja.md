@@ -1,10 +1,32 @@
-# GaussianSplat-Server v0.4.0-preview1
+# GaussianSplat-Hub v0.5.0-preview1
 
+
+削除対象は `bash manage.sh uninstall all --dry-run` で確認し，`bash manage.sh uninstall all --ack-stop` で対象のDockerリソースを削除できます．`--purge-data` を明示しない限り作品・モデルの永続ボリュームは保持します．[アンインストールの詳細](docs/DEPLOYMENT.md#uninstall--アンインストール)．
 SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.2のViewerと連携します．
 
-> ソース公開のプレビュー版です．本体はGPU不要です．GaussianArtの別ホストDocker起動とServerからの呼び出しを開発者が確認しました．Idol・UniSHARPの実GPU推論とDocker，本体のDocker実行は未検証です．v0.1.0は安定版として維持します．
+> ソース公開のプレビュー版です．本体はGPU不要です．dev6のDocker環境でHub本体，GaussianArt，Idol（天丼の写真からの生成），UniSHARPの動作を開発者が確認しました．詳細な品質・性能・復旧試験は今後の課題です．v0.1.0は安定版として維持します．
 
-## Docker Compose（Server本体の未検証導入手順）
+## ポート変更とLLM設定
+
+`bash setup.sh server --port 8080` でポートを指定できます．使用中の場合は対話式で空きポートを提案し，`--auto-port` で自動選択も可能です．新規の `--local` 生成サービスはホスト側ポートを公開しません．既存コンテナの変更は `bash manage.sh port server --port 8081 --ack-stop` ，`bash manage.sh bind server --bind 0.0.0.0 --ack-stop` または `bash manage.sh hide idol --ack-stop` で明示的に行います．データ・キーは維持されますが，コンテナ再作成前にジョブを終了してください．
+
+リモート利用はWebUIを基本とし，既存REST APIはアプリ連携・将来のMCP用として維持します．専用CUIクライアントは削除しました．GaussianArtの初回対話式セットアップではLLMを設定できます．変更は `bash manage.sh config gaussianart`，稼働中のLLM試験は `bash manage.sh test-llm gaussianart` を生成ホスト上で実行します．[導入・運用ガイド](docs/DEPLOYMENT.md#gaussianart-llm-configuration) を参照してください．
+
+## Docker自動セットアップ
+
+旧名称はGaussianSplat-Serverです．Linux，Python 3.11以降，Docker Engine，Compose v2を用意し，本プレビュー版のチェックアウトで実行します．
+
+```bash
+bash setup.sh server
+bash setup.sh idol --accept-idol-licenses
+bash setup.sh unisharp --accept-unisharp-nc
+bash setup.sh gaussianart
+bash manage.sh status
+```
+
+各生成モデルのライセンスを確認してから承諾フラグを付けてください．必要なサービスだけ選択できます．新規の同一ホスト構成なら `bash setup.sh server gaussianart --local` で内部ネットワークと自動登録を利用できます．後から `bash setup.sh idol --local` などで追加した場合も，同じチェックアウトで稼働中のHubに自動登録します．GPU試験は生成サービス自身のイメージを使い，試験専用イメージを取得しません．分散構成は初回に `--bind <ホストのIPv4>` を指定し，HTTPSとアクセス制限を設けてWebUIで各サービスを一度登録します．既存設定とボリュームを維持し，ネイティブデータの移行は手動です．詳細は [導入・運用ガイド](docs/DEPLOYMENT.md) を参照してください．幅広いGPU環境での互換性・性能評価は今後の課題です．
+
+## Docker Compose（手動導入）
 
 LinuxでDocker EngineとComposeプラグインを用意してください．
 
@@ -16,7 +38,7 @@ docker compose logs -f server
 
 ブラウザで `http://localhost:8000/` を開き，`.env` 内の `GS_API_KEY` を入力して接続します．モデルファイルを選び，SceneまたはObjectとして登録します．登録済みモデルの検索，ダウンロード，削除，任意のサムネイルとINRIAカメラJSONの保存ができます．`/docs` はSwagger UIです．
 
-初回ビルドにはパッケージ取得と公式SPZソースのコンパイルが必要です．Dockerのビルドは作成環境では未実行です．GPU不要です．
+初回ビルドにはパッケージ取得と公式SPZソースのコンパイルが必要です．自動セットアップによるDocker動作はdev6で確認済みです．GPU不要です．
 
 停止は `docker compose down`．`docker compose down -v` は永続データを削除するため，通常は使用しないでください．データベース，配信ファイル，署名秘密鍵は同じ永続ボリュームに置かれます．バックアップはサーバ停止中にボリューム全体を取得してください．
 
@@ -94,7 +116,7 @@ Web画面は `http://localhost:8000/`．ローカル実行時のデータは `da
 
 旧v0.2開発版のPullワーカーは更新前に停止してください．既存の登録済みモデル・署名秘密鍵・データベース・`.env`は維持します．旧方式の未完了ジョブは失敗として残り，再投入が必要です．既存の接続先は維持されます．
 
-## IdolのDocker導入（GPUホスト・実機未検証）
+## IdolのDocker導入（GPUホスト）
 
 NVIDIA Container ToolkitとDocker Composeを用意し，`nvidia-smi` でGPUを確認します．GPUホストの本リポジトリ内に，独立したキーを持つ `.env.idol` を作成してください（既存ファイルは上書きしません）．固定モデルのライセンスを確認した上で実行します．
 
@@ -144,4 +166,4 @@ python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianA
 
 ## 現状と今後
 
-CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回，GaussianArtの別ホストDocker起動とdev2からの呼び出しを開発者が確認しました．開発環境ではv0.1.4（v0.1.5とservice.pyのGit blobが同一）のLLMなし魔法陣生成と7作品の登録・署名・配信，ブラウザフォーム試験を確認済みです．Idol・UniSHARPのGPU実推論とDocker，Server本体のDocker，公式SPZ実変換，実LLM自由生成，GPU描画，今回のQuest実機試験は未検証です．UniSHARPの非商用条件を守ってください．まずソースのみのプレビュー版を公開し，GPU実機検証後に正式版を検討します．詳細：[公開手順](docs/RELEASE-CHECK.md)．
+CPUサーバのLinux直接起動とQuestからの取得・表示は以前の正式版で確認済みです．今回，GaussianArtの別ホストDocker起動とdev2からの呼び出しを開発者が確認しました．開発環境ではv0.1.4（v0.1.5とservice.pyのGit blobが同一）のLLMなし魔法陣生成と7作品の登録・署名・配信，ブラウザフォーム試験を確認済みです．dev6ではHubのDocker運用とIdol・UniSHARPによる生成の動作報告を得ました．公式SPZの数値比較，実LLM自由生成，詳細なGPU性能評価，今回のQuest統合試験は別途必要です．UniSHARPの非商用条件を守ってください．まずソースのみのプレビュー版を公開し，追加検証後に正式版を検討します．詳細：[公開手順](docs/RELEASE-CHECK.md)．

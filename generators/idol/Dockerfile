@@ -7,7 +7,10 @@ WORKDIR /app
 COPY generators/idol/requirements.txt /tmp/idol.txt
 COPY requirements-convert.txt /tmp/spz.txt
 COPY requirements-generator-api.txt /tmp/api.txt
-RUN pip install --no-cache-dir torch==${TORCH_VERSION} --index-url ${TORCH_INDEX} && pip install --no-cache-dir -r /tmp/idol.txt -r /tmp/spz.txt -r /tmp/api.txt && pip check
+RUN pip install --no-cache-dir torch==${TORCH_VERSION} --index-url ${TORCH_INDEX}
+RUN pip install --no-cache-dir -r /tmp/idol.txt -r /tmp/api.txt
+COPY tools/cmake/zstd /opt/gs-cmake/zstd
+RUN CMAKE_ARGS="-Dzstd_DIR=/opt/gs-cmake/zstd -DSPZ_BUILD_TOOLS=OFF" pip install --no-cache-dir -r /tmp/spz.txt && pip check && python -c "import spz"
 RUN groupadd -g 10001 idol && useradd -u 10001 -g idol -m idol && mkdir /cache /work && chown idol:idol /cache /work
 COPY generators ./generators
 # Only CPU validation/conversion code; do not copy server config or credentials.

@@ -1,3 +1,26 @@
+# GaussianSplat-Hub v0.5.0-preview1
+
+Formerly GaussianSplat-Server. Source-only preview based on v0.4.0-preview1 and the operator-tested v0.5.0-dev6. Branding, version and publication metadata only; no runtime refactoring or new generator features. Historical tags and stable v0.1.0 are preserved.
+
+## Highlights
+
+- Automated Docker setup of Hub, Idol, UniSHARP and GaussianArt; independent services, private Docker network and local automatic registration.
+- Custom ports/bind addresses, GPU probes using service images, scoped uninstall with dry-run and explicit data purge, and catalogue backup.
+- GaussianArt LLM configuration and on-host response test; WebUI and REST API remain. MCP and simplified C# API are deferred.
+- Pinned SPZ shared-zstd build fix; existing protocols, signatures, data paths, project and volume names preserved.
+- MIT-licensed Hub source and citation metadata; upstream models/libraries have their own terms, including UniSHARP non-commercial conditions.
+
+## Validation and remaining work
+
+The operator reported working Hub Docker deployment and GaussianArt, Idol (a tempura rice bowl photo) and UniSHARP generation in dev6. These are smoke-test reports, not independently reproduced GPU benchmarks. Detailed quality, timing/VRAM, encoder numerical parity, backup restoration, real LLM free generation, production TLS and new Quest playback remain to be validated. See the release checklist for local regression and Viewer build checks.
+
+## Upgrade
+
+Rename the existing GitHub repository, not a new repository. Retain existing Compose project and volume names and the working checkout's `.env`/`.hub`. Finish jobs and back up data and keys before recreating a container. The release does not require rebuilding the tested dev6 deployment immediately. See [deployment](docs/DEPLOYMENT.md) and [release checklist](docs/RELEASE-CHECK.md).
+
+
+---
+
 # GaussianSplat-Server v0.4.0-preview1
 
 Source-only pre-release based on v0.3.0-preview1 and the developer-tested v0.4.0-dev2. The CPU catalogue remains independent of any generator. Stable v0.1.0 remains available.

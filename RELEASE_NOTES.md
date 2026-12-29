@@ -1,13 +1,17 @@
-# GaussianSplat-Hub v0.5.1-dev1
+# GaussianSplat-Hub v0.5.1-preview1
 
-Development build based on v0.5.0-preview1 (`1b78bb0a86582ac170a1ffc5e805c55d34b7eac6`). Host-side maintenance refactoring; no delivery/Generator API, database schema, SPZ/GLB validation or inference algorithm changes.
+Source-only preview based on v0.5.0-preview1 (`1b78bb0a86582ac170a1ffc5e805c55d34b7eac6`). Host-side maintenance refactoring; no delivery/Generator API, database schema, SPZ/GLB validation or inference algorithm changes.
 
 - Split release discovery, private state/lock, backup verification, image update/rollback, GaussianArt configuration, and uninstall into focused modules while keeping the setup/manage CLI entry points.
 - Add `version`, `check-update`, plan-first single-service `update`/`rollback`, verified `backup`, and `verify-backup`. Retain old image IDs/tags, compare Compose ownership and resource topology, preserve operator config and never automatically overwrite catalogue data.
 - Add failure-path regression tests; preserve upstream dependency pins. Art configuration attempts to recover its old settings if recreation/readiness fails.
 - Document operator quiescence, per-user locking, isolated recovery, and image-only update constraints. Changed Compose definitions, changed independent GaussianArt upstream pins, remote-only generator deployment, and data-mutating rollback require manual review.
 
-Docker/GPU/real upstream and isolated volume restore acceptance remain required. Development tag publication is blocked by `publish.sh`; no live update is implied. See [maintenance](docs/MAINTENANCE.md) and [backup](docs/BACKUP-RESTORE.md).
+## Validation and limitations
+
+On 2026-12-29 the operator tested v0.5.1-dev1 on michael (Docker Engine 29.10.0, Compose v5.8.0): version/status, plan-only update, verified backup and restart, Hub-only update, and rollback to the exact previous v0.5.0-preview1 image ID. Port 27750 and authenticated API readiness were preserved; all three generator image IDs and reported uptimes were unchanged. The operator subsequently reported the system looked good. Individual generator updates, real failure/interruption recovery, isolated volume restoration, cryptographic signature checks after upgrade, and comprehensive GPU/Quest/TLS acceptance were not demonstrated by the supplied logs. The development baseline passed 280 Python tests with four known encoder skips and 27 JavaScript tests. Release preparation must rerun the suite and locked Viewer build on the exact release commit.
+
+This is a preview, not a production certification. Retain existing `.env*`, `.hub`, project names and volumes. Stop client writes and finish jobs before updating; see the documented recovery limitations. See [maintenance](docs/MAINTENANCE.md) and [backup](docs/BACKUP-RESTORE.md).
 
 ---
 

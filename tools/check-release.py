@@ -127,7 +127,7 @@ def tree():
 
 
 def version():
-    expected = '0.5.1-dev1'
+    expected = '0.5.1-preview1'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())
@@ -152,8 +152,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 265 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 265+ cases collected, no failures/errors')
+    if len(cases) < 284 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 284+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

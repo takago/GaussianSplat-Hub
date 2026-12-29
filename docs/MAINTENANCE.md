@@ -1,6 +1,6 @@
-# 運用管理 / Maintenance (v0.5.1-dev1)
+# 運用管理 / Maintenance (v0.5.1-preview1)
 
-本開発版は既存の管理対象 Docker 構成に対する試験版です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．Docker 実機での確認前に本番へ適用しないでください．
+本プレビュー版は既存の管理対象 Docker 構成に対する運用管理機能を提供します．v0.5.1-dev1でHub単独更新・ロールバックを実機確認済みですが，生成サービス更新と障害時復旧は実機未検証です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．各環境で隔離試験を行ってから適用してください．
 
 ## まず確認する / Inspect first
 
@@ -11,7 +11,7 @@ bash manage.sh status
 bash manage.sh version
 bash manage.sh check-update
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.5.1-dev1 --local-tag
+bash manage.sh update server --target v0.5.1-preview1
 ```
 
 - `version` は管理ソースのバージョンと Git HEAD，Docker コンテナの実際のイメージ ID，判明したバージョンを区別します．旧イメージで確認できない情報は `unknown` と表示します．GaussianArt の上流タグは Hub と別です．
@@ -20,10 +20,10 @@ bash manage.sh update server --target v0.5.1-dev1 --local-tag
 
 ## Update one managed service / 個別更新
 
-**必ず最初に隔離試験を行い，適用前に全クライアントの新規生成・作品編集・登録・削除を止めてください．直接生成エンジンを使うクライアントも停止します．** `--ack-stop` は管理者がこの状態を維持することを確認するフラグで，REST API を強制的に遮断する機能ではありません．ジョブが queued/running またはリモート後処理待ちの状態では拒否します．安全のため，dev1 は管理対象のローカル Hub が稼働する環境のみを自動更新の対象とします．別ホストの単独生成サービスは従来の手動運用で管理します．
+**必ず最初に隔離試験を行い，適用前に全クライアントの新規生成・作品編集・登録・削除を止めてください．直接生成エンジンを使うクライアントも停止します．** `--ack-stop` は管理者がこの状態を維持することを確認するフラグで，REST API を強制的に遮断する機能ではありません．ジョブが queued/running またはリモート後処理待ちの状態では拒否します．安全のため，本版は管理対象のローカル Hub が稼働する環境のみを自動更新の対象とします．別ホストの単独生成サービスは従来の手動運用で管理します．
 
 ```sh
-# 公開済みタグがあるときのみ（例示の将来タグ）
+# 公開済みタグがあるときのみ（公開後）
 bash manage.sh update server --target v0.5.1-preview1
 # 確認・バックアップ・個別更新の適用
 bash manage.sh update server --target v0.5.1-preview1 --apply --ack-stop
@@ -37,7 +37,7 @@ bash manage.sh update server --target v0.5.1-dev1 --local-tag
 bash manage.sh update server --target v0.5.1-dev1 --local-tag --apply --ack-stop
 ```
 
-Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名に置き換えます．既存 GPU 依存関係やキャッシュは維持しますが，新しいビルドにはディスク容量とネットワーク接続が必要です．候補イメージで小規模な CUDA/BF16 試験を行いますが，GPU推論の受入試験は自動では行いません．GaussianArt は独立リポジトリの固定リビジョンを使用します．同一リビジョンなら更新不要として終了し，変更があれば dev1 では上流更新・ライセンス・互換性の個別レビューを要求します．
+Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名に置き換えます．既存 GPU 依存関係やキャッシュは維持しますが，新しいビルドにはディスク容量とネットワーク接続が必要です．候補イメージで小規模な CUDA/BF16 試験を行いますが，GPU推論の受入試験は自動では行いません．GaussianArt は独立リポジトリの固定リビジョンを使用します．同一リビジョンなら更新不要として終了し，変更があれば本版では上流更新・ライセンス・互換性の個別レビューを要求します．
 
 ### 更新処理と制限
 

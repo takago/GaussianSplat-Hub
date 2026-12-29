@@ -1,20 +1,20 @@
-# GaussianSplat-Hub v0.5.1-dev1
+# GaussianSplat-Hub v0.5.1-preview1
 
 
 SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.2のViewerと連携します．
 
-> v0.5.1-dev1は運用管理機能を改良した開発版です．基準版v0.5.0-preview1ではHubと3つの生成エンジンの実機動作が確認されています．新しい更新・復旧機能はDocker実機での受入試験が必要です．
+> v0.5.1-preview1は運用管理機能を改良したソース公開プレビュー版です．v0.5.1-dev1ではmichael上でバックアップ，Hub単独更新，旧イメージへの復帰，ポート・認証API・他の生成サービスの維持を確認しました．生成サービス自体の個別更新，障害時の自動復旧，隔離ボリューム復元は実機未検証です．
 
 ## 既存環境の保守・更新
 
 ```bash
 bash manage.sh version
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.5.1-dev1 --local-tag  # 計画表示のみ
+bash manage.sh update server --target v0.5.1-preview1  # 計画表示のみ
 bash manage.sh backup server --ack-stop  # 全クライアントの書き込み停止後
 ```
 
-詳細は[運用管理](docs/MAINTENANCE.md)と[バックアップ・復元](docs/BACKUP-RESTORE.md)を参照してください．個別更新は対象サービスだけを再作成し，既存プロジェクト・ボリューム・設定を維持します．適用・復旧には明示的な承認が必要で，本番データを自動上書きしません．本開発版での自動更新は同一ホスト管理のHub・Idol・UniSHARPに限定します．独立したGaussianArtは上流リビジョンが同じなら再ビルドしません．
+詳細は[運用管理](docs/MAINTENANCE.md)と[バックアップ・復元](docs/BACKUP-RESTORE.md)を参照してください．個別更新は対象サービスだけを再作成し，既存プロジェクト・ボリューム・設定を維持します．適用・復旧には明示的な承認が必要で，本番データを自動上書きしません．本プレビュー版での自動更新は同一ホスト管理のHub・Idol・UniSHARPに限定します．独立したGaussianArtは上流リビジョンが同じなら再ビルドしません．
 
 削除対象は `bash manage.sh uninstall all --dry-run` で確認し，`bash manage.sh uninstall all --ack-stop` で対象のDockerリソースを削除できます．`--purge-data` を明示しない限り作品・モデルの永続ボリュームは保持します．[アンインストールの詳細](docs/DEPLOYMENT.md#uninstall--アンインストール)．
 

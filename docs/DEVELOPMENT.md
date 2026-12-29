@@ -26,7 +26,7 @@ Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest
 
 Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` in web-viewer; then `python web-viewer/install.py` from the root. Generated static assets and node_modules are not tracked.
 
-## Maintenance module boundaries (dev1)
+## Maintenance module boundaries
 
 `tools/deploy.py` retains the CLI and existing Docker/setup operations. `deploy_state.py` handles private atomic writes, per-user locking and image pins; `deploy_release.py` handles version/tag discovery; `deploy_backup.py` handles snapshot verification; `deploy_update.py` handles the scoped image transaction; `deploy_art.py` and `deploy_uninstall.py` handle independent Art configuration and label-scoped removal. The existing facade keeps legacy command entry points and test stubs stable.
 

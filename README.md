@@ -1,9 +1,9 @@
-# GaussianSplat-Hub v0.5.1-dev1
+# GaussianSplat-Hub v0.5.1-preview1
 
 
 A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).
 
-**Development build:** v0.5.1-dev1 adds host-side maintenance tools. The v0.5.0-preview1 baseline was operator-tested with all three generators; the new update/rollback workflow still requires isolated Docker acceptance. No production deployment or publication is implied.
+**Source-only preview:** v0.5.1-preview1 adds host-side maintenance tools. On michael, the operator confirmed backup, Hub-only update and rollback to the identical previous image on Docker 29.10.0 / Compose v5.8.0 using v0.5.1-dev1. The other three services retained their images and uptime; the catalogue port and API response were preserved. Generator-only updates, failure recovery and isolated volume restoration remain unverified on real Docker. Stable v0.1.0 remains available.
 
 [日本語の導入・運用ガイド](README.ja.md)
 
@@ -28,11 +28,11 @@ Use `bash setup.sh server --port 8080` for a custom published port or `--auto-po
 ```sh
 bash manage.sh version
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.5.1-dev1 --local-tag  # plan only
+bash manage.sh update server --target v0.5.1-preview1  # plan only
 bash manage.sh backup server --ack-stop  # quiesce all clients first
 ```
 
-Review [maintenance](docs/MAINTENANCE.md) and [backup/recovery](docs/BACKUP-RESTORE.md) before applying updates. `update` and `rollback` default to plans, require an explicit apply and interruption acknowledgement, preserve existing project/volume identities, and never overwrite live data. The dev1 updater supports image-only updates of the managed local Hub/Idol/UniSHARP; unchanged Art is not rebuilt. Docker and recovery acceptance remain pending.
+Review [maintenance](docs/MAINTENANCE.md) and [backup/recovery](docs/BACKUP-RESTORE.md) before applying updates. `update` and `rollback` default to plans, require an explicit apply and interruption acknowledgement, preserve existing project/volume identities, and never overwrite live data. The updater supports image-only updates of the managed local Hub/Idol/UniSHARP; unchanged Art is not rebuilt. Only Hub update and rollback have been confirmed on real Docker; see the release checklist for remaining gates.
 
 Inspect cleanup with `bash manage.sh uninstall all --dry-run`; remove the selected managed Docker resources with `bash manage.sh uninstall all --ack-stop`. Data/model volumes are retained unless `--purge-data` is explicitly requested. [Uninstall details](docs/DEPLOYMENT.md#uninstall--アンインストール).
 

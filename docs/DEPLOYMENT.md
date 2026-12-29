@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.5.1-dev1 — Docker deployment / 導入・運用
+# GaussianSplat-Hub v0.5.1-preview1 — Docker deployment / 導入・運用
 
 This is a source-only preview. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Existing REST/Generator API, database schema, signatures and formats are unchanged. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 
@@ -97,7 +97,7 @@ Fresh catalogue Compose project is `gaussiansplat-server` (old identity intentio
 | `bash manage.sh backup server --ack-stop` | Stop catalogue, verify data/config archive, restart if previously running |
 | `bash manage.sh verify-backup --backup-dir DIRECTORY` | Verify backup integrity without Docker changes |
 
-Backups are private under `.hub/backups/` and contain secrets. See [backup and recovery](BACKUP-RESTORE.md) and [maintenance](MAINTENANCE.md) for the dev1 format, scoped update and rollback. Do not overwrite production data automatically. `manage.sh restart` does not rebuild; managed image pins are respected. `--ack-stop` is an operator acknowledgement, not a forced admission barrier. Finish jobs and pause all clients before maintenance. Do not use `down -v`, global Docker prune, or delete `.hub` in normal operation. No GitHub writes are performed by deployment tools. Publication is separate (see RELEASE-CHECK.md).
+Backups are private under `.hub/backups/` and contain secrets. See [backup and recovery](BACKUP-RESTORE.md) and [maintenance](MAINTENANCE.md) for the current backup format, scoped update and rollback. Do not overwrite production data automatically. `manage.sh restart` does not rebuild; managed image pins are respected. `--ack-stop` is an operator acknowledgement, not a forced admission barrier. Finish jobs and pause all clients before maintenance. Do not use `down -v`, global Docker prune, or delete `.hub` in normal operation. No GitHub writes are performed by deployment tools. Publication is separate (see RELEASE-CHECK.md).
 
 ## Scope / 今後の開発
 

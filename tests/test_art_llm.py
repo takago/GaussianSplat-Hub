@@ -76,11 +76,12 @@ def test_running_and_candidate_probe_commands(monkeypatch):
 
 def test_prompt_hidden_key_and_http_explicit(monkeypatch,capsys):
     monkeypatch.setattr(d.sys,'stdin',SimpleNamespace(isatty=lambda:True))
-    responses=iter(['1','http://gateway:8000/v1','model','auto','json_object','1','y'])
+    responses=iter(['1','http://gateway:8000/v1','model','auto','json_object','1','1','y'])
     monkeypatch.setattr('builtins.input',lambda _:next(responses))
     monkeypatch.setattr(d.getpass,'getpass',lambda _:'private-key')
     out=d.art_prompt({'environment':{}})
     assert out['GS_ART_LLM_API_KEY']=='private-key' and out['GS_ART_LLM_ALLOW_HTTP']=='1'
+    assert out['GS_ART_LLM_VERIFY_TLS']=='1'
     assert 'private-key' not in capsys.readouterr().out
 
 
@@ -122,7 +123,8 @@ def install_fake_art(monkeypatch,*,response=None,error=None,offline=False):
     for name,module in [('gaussianart',package),('gaussianart.settings',settings),('gaussianart.planner',planner)]:monkeypatch.setitem(sys.modules,name,module)
 
 
-def test_sync_hub_ai_assignment(managed,monkeypatch,capsys):
+@pytest.mark.parametrize('verify', [None, 0, 1])
+def test_sync_hub_ai_assignment(managed,monkeypatch,capsys,verify):
     from tools import deploy_art, deploy_update
     import json
     path,_=managed;calls=[]
@@ -130,6 +132,7 @@ def test_sync_hub_ai_assignment(managed,monkeypatch,capsys):
     monkeypatch.setattr(deploy_update,'owned',lambda *a:('hub-cid',{}))
     monkeypatch.setattr(deploy_update,'hub_probe',lambda *a:calls.append('idle'))
     record={'kind':'llm','base_url':'https://llm.example/v1','model':'model','api_key':'private-llm-key','allow_http':0,'timeout_seconds':90,'reasoning_effort':'medium'}
+    if verify is not None:record['verify_tls']=verify
     monkeypatch.setattr(d,'docker',lambda *a,**kw:json.dumps(record).encode())
     monkeypatch.setattr(d,'test_art_llm',lambda *a,**kw:calls.append('test'))
     monkeypatch.setattr(d,'compose',lambda *a,**kw:calls.append('recreate'))
@@ -140,15 +143,42 @@ def test_sync_hub_ai_assignment(managed,monkeypatch,capsys):
     assert 'private-llm-key' not in capsys.readouterr().out
     assert 'GS_ART_LLM_CA_FILE=/custom/ca.pem' in path.read_text()
     assert "GS_ART_LLM_REASONING_EFFORT='medium'" in path.read_text()
+    assert f"GS_ART_LLM_VERIFY_TLS='{1 if verify is None else verify}'" in path.read_text()
 
 
-def test_sync_insecure_https_rejected(managed,monkeypatch):
+def test_sync_invalid_tls_rejected(managed,monkeypatch):
     from tools import deploy_art, deploy_update
     import json
     path,_=managed;old=path.read_text()
     monkeypatch.setattr(d,'project_for',lambda n:n)
     monkeypatch.setattr(deploy_update,'owned',lambda *a:('hub-cid',{}))
     monkeypatch.setattr(deploy_update,'hub_probe',lambda *a:None)
-    monkeypatch.setattr(d,'docker',lambda *a,**kw:json.dumps({'kind':'llm','base_url':'https://llm.example/v1','verify_tls':False}).encode())
-    with pytest.raises(d.DeployError,match='requires TLS certificate verification'):deploy_art.sync_ai(d,'art',True)
+    monkeypatch.setattr(d,'docker',lambda *a,**kw:json.dumps({'kind':'llm','base_url':'https://llm.example/v1','verify_tls':'false'}).encode())
+    with pytest.raises(d.DeployError,match='Invalid Hub Art LLM assignment'):deploy_art.sync_ai(d,'art',True)
     assert path.read_text()==old
+
+
+def test_probe_rejects_ignored_opt_out(monkeypatch,capsys):
+    install_fake_art(monkeypatch,response='{"ok":true}')
+    monkeypatch.setenv('GS_ART_LLM_VERIFY_TLS','0')
+    assert probe.main()==1
+    assert 'update GaussianArt to v0.1.6+' in capsys.readouterr().out
+
+
+def test_probe_accepts_supported_opt_out(monkeypatch,capsys):
+    install_fake_art(monkeypatch,response='{"ok":true}')
+    monkeypatch.setenv('GS_ART_LLM_VERIFY_TLS','0')
+    config=sys.modules['gaussianart.planner'].LLMConfig
+    monkeypatch.setattr(config,'from_env',lambda env:SimpleNamespace(timeout=1,stream=True,response_mode='json_object',verify_tls=False))
+    assert probe.main()==0
+    assert 'TLS verification=0' in capsys.readouterr().out
+
+
+def test_opt_out_failed_probe_restores_config(managed,monkeypatch):
+    from tools import deploy_art
+    path,updates=managed;old=path.read_bytes()
+    monkeypatch.setattr(d,'test_art_llm',lambda *a,**kw: (_ for _ in ()).throw(d.DeployError('unsupported TLS setting')))
+    monkeypatch.setattr(d,'compose',lambda *a,**kw:pytest.fail('unexpected recreation'))
+    with pytest.raises(d.DeployError,match='unsupported'):
+        deploy_art.configure_art(d,'p',ack=True,overrides={**updates,'GS_ART_LLM_VERIFY_TLS':'0'})
+    assert path.read_bytes()==old

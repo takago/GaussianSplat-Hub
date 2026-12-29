@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.7.0
+# GaussianSplat-Hub v0.7.1
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -38,7 +38,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.0 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -87,7 +87,7 @@ In **Generate**, use an image file, paste an image (Ctrl+V / ⌘V), capture a we
 
 External AI services can be edited in place. LLM effort `auto` omits `reasoning_effort`; explicit values are sent unchanged. TLS verification is on by default. Prefer a trusted CA over disabling it. Model-list checks do not request inference; connection tests and AI Test may incur provider charges (inline notice, no recurring billing dialog).
 
-To use a registered LLM for managed GaussianArt, assign the Art role, finish jobs and explicitly run `bash manage.sh sync-ai gaussianart --ack-stop`. Art v0.1.5 requires verified TLS. [AI setup and API contract](docs/AI-SERVICES.md).
+To use a registered LLM for managed GaussianArt, assign the Art role, finish jobs and explicitly run `bash manage.sh sync-ai gaussianart --ack-stop`. Managed Art v0.1.6 also synchronizes the explicit TLS verification setting (enabled by default). Update Art separately before syncing. [AI setup and API contract](docs/AI-SERVICES.md).
 
 ## 3. Use from programs (REST API)
 
@@ -137,7 +137,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.0` |
+| Plan an update | `bash manage.sh update server --target v0.7.1` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

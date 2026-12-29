@@ -1,3 +1,9 @@
+# GaussianSplat-Hub v0.7.1
+
+- Pin GaussianArt v0.1.6 (`b0d91ca58b5120e75c8ea35470c805f89df498bb`). Independently update the managed Art image with retained rollback image/configuration and an offline candidate smoke test.
+- Synchronize the external LLM TLS verification setting, including explicit development-only opt-out; preserve existing planner settings and refuse silently ignored opt-out in older Art.
+- No catalogue schema, generation API or Compose topology changes. Update Hub and Art separately, then run sync-ai and test-llm. Existing sample inventory is unchanged.
+
 # GaussianSplat-Hub v0.7.0
 
 Regular release based on v0.6.1. Generate 3D Gaussian Splatting content from text as well as images, using external OpenAI-compatible AI services and the existing independent 3DGS generators.

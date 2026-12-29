@@ -160,11 +160,31 @@ def build(d,name,project,target,sha,root,tag):
     if release.source_version(root)!=target:raise d.DeployError('Target source version does not match tag')
     if name=='gaussianart':
         art=art_constants(root)
-        if art['ART_COMMIT']!=d.ART_COMMIT:
-            raise d.DeployError('GaussianArt upstream revision changed; review licenses and upstream migration separately')
-        # A Hub update does not require rebuilding unchanged independent Art.
-        print('GaussianArt upstream revision unchanged; no rebuild required')
-        return None
+        # Use the reviewed manager's pin, not arbitrary upstream refs from a
+        # target release. Always check the actual candidate, not source version.
+        if art!={'ART_TAG':d.ART_TAG,'ART_COMMIT':d.ART_COMMIT,'ART_IMAGE':d.ART_IMAGE}:
+            raise d.DeployError('Switch to the reviewed target manager before updating GaussianArt')
+        d.managed_art_env()
+        with tempfile.TemporaryDirectory(prefix='hub-art-source-') as tmp:
+            source=Path(tmp)/'GaussianArt'
+            d.run(['git','clone','--depth','1','--branch',art['ART_TAG'],
+                   'https://github.com/takago/GaussianArt.git',source])
+            actual=d.run(['git','-C',source,'rev-parse','refs/tags/'+art['ART_TAG']+'^{commit}'],capture=True).decode().strip()
+            if actual!=art['ART_COMMIT']:
+                raise d.DeployError('Unexpected GaussianArt release tag; no build performed')
+            archive=d.run(['git','-C',source,'archive','--format=tar',actual],capture=True)
+            d.docker('build','--tag',tag,'--label','org.opencontainers.image.version='+art['ART_TAG'],
+                     '--label','org.opencontainers.image.revision='+actual,'-',input=archive)
+        built=image_id(d,tag)
+        # Offline candidate smoke test: correct package and explicit TLS option.
+        code=("from gaussianart import __version__, LLMConfig; "
+              "assert 'v'+__version__ == "+repr(art['ART_TAG'])+"; "
+              "base={'GS_ART_LLM_BASE_URL':'https://localhost/v1','GS_ART_LLM_MODEL':'probe'}; "
+              "assert LLMConfig.from_env(base).verify_tls is True; "
+              "assert LLMConfig.from_env(dict(base,GS_ART_LLM_VERIFY_TLS='0')).verify_tls is False")
+        d.docker('run','--rm','--pull','never','--network','none','--entrypoint','python',tag,'-c',code,quiet=True)
+        if image_id(d,tag)!=built:raise d.DeployError('Candidate Art image changed during probe')
+        return built
     overlay=root/'.candidate-image.json'
     state.write_json(overlay,{'services':{name:{'image':tag,'build':{'labels':{'org.opencontainers.image.version':target,'org.opencontainers.image.revision':sha}}}}})
     d.compose(name,project,'build',name,_source=root,_overlay=overlay,_ignore_pin=True)

@@ -1,6 +1,6 @@
 # GaussianArt integration (v0.4.0-preview1)
 
-GaussianArt is an independent CPU generator, at the same layer as Idol and UniSHARP. The catalogue does not contain GaussianArt's implementation. Since v0.7.0 it can manage a shared external LLM connection and optionally refine image prompts; the Art planner remains independent. See [AI service assignment and sync](AI-SERVICES.md). Recommended upstream: [GaussianArt v0.1.5](https://github.com/takago/GaussianArt/tree/v0.1.5) (`47cf4455b21c6e8d6fdb554bd2bfcc08ec1adb56`). Its Generation API implementation is identical to v0.1.4; v0.1.5 adds host CA trust to Docker deployment.
+GaussianArt is an independent CPU generator, at the same layer as Idol and UniSHARP. The catalogue does not contain GaussianArt's implementation. Since v0.7.0 it can manage a shared external LLM connection and optionally refine image prompts; the Art planner remains independent. See [AI service assignment and sync](AI-SERVICES.md). Recommended upstream: [GaussianArt v0.1.6](https://github.com/takago/GaussianArt/tree/v0.1.6) (`b0d91ca58b5120e75c8ea35470c805f89df498bb`). The Generation API is unchanged; v0.1.6 adds explicit TLS opt-out while retaining host CA trust.
 
 ## Deploy on the generator host
 
@@ -9,7 +9,7 @@ For Hub-managed Docker installation and LLM testing see [deployment and LLM conf
 Use GaussianArt's own Dockerfile and Compose file. The catalogue does not need to build an image when the generator already runs on another host.
 
 ```sh
-git clone --branch v0.1.5 https://github.com/takago/GaussianArt.git
+git clone --branch v0.1.6 https://github.com/takago/GaussianArt.git
 cd GaussianArt
 cp -n .env.example .env
 chmod 600 .env
@@ -20,9 +20,9 @@ docker compose up -d --build
 curl -fsS http://127.0.0.1:8103/health
 ```
 
-Use a distinct key, never the catalogue key. Docker localhost is the container itself: configure an LLM URL reachable from the container. The upstream Compose mounts the Linux host CA bundle read-only (override with `GS_ART_HOST_CA_FILE` if necessary). Keep TLS and hostname verification enabled. On a remote host use verified HTTPS with restricted access; explicit private HTTP is only for an isolated development network. A change to `.env` or the CA bundle requires `docker compose up -d --force-recreate` (not a rebuild); it loses retained remote jobs. Finish or cancel jobs and complete cleanup first.
+Use a distinct key, never the catalogue key. Docker localhost is the container itself: configure an LLM URL reachable from the container. The upstream Compose mounts the Linux host CA bundle read-only (override with `GS_ART_HOST_CA_FILE` if necessary). Keep TLS and hostname verification enabled by default; use GS_ART_LLM_VERIFY_TLS=0 only on an isolated development network. On a remote host use verified HTTPS with restricted access; explicit private HTTP is only for an isolated development network. A change to `.env` or the CA bundle requires `docker compose up -d --force-recreate` (not a rebuild); it loses retained remote jobs. Finish or cancel jobs and complete cleanup first.
 
-For native deployment, see the upstream [service guide](https://github.com/takago/GaussianArt/blob/v0.1.5/docs/SERVICE.md). The optional catalogue-side `make gaussianart-image ART_ROOT=/path/to/GaussianArt-v015` builds the exact upstream tag from tracked source only; use `compose.gaussianart.yaml` and the separate `.env.gaussianart.example` if needed. Do not build or start another service when one is already running. See [development notes](V040-DEV2.md) for network and migration details.
+For native deployment, see the upstream [service guide](https://github.com/takago/GaussianArt/blob/v0.1.6/docs/SERVICE.md). The optional catalogue-side `make gaussianart-image ART_ROOT=/path/to/GaussianArt-v016` builds the exact upstream tag from tracked source only; use `compose.gaussianart.yaml` and the separate `.env.gaussianart.example` if needed. Do not build or start another service when one is already running. See [development notes](V040-DEV2.md) for network and migration details.
 
 ## Register once and generate
 
@@ -37,7 +37,7 @@ For native deployment, see the upstream [service guide](https://github.com/takag
 | `gaussianart-circle-static` | SPZ v4 | optional |
 | `gaussianart-circle-animated` | animated GLB | optional |
 
-SPZ models require the official encoder. A circle-only service without an LLM exposes no free models and no theme prompt. Circle text is required, center text and repeat optional, quality defaults to high (free generation: standard). Theme prompts cannot replace the literal inscription. LLM endpoint/model/key/reasoning settings are service-wide and not sent by the catalogue. See the upstream [API contract](https://github.com/takago/GaussianArt/blob/v0.1.5/docs/GENERATOR-API.md) and the [common contract](GENERATOR-API.md). Refresh connection/models when capabilities change. Older individual registrations can be consolidated using the identical URL/key/HTTP policy when idle; see [migration](V040-DEV2.md).
+SPZ models require the official encoder. A circle-only service without an LLM exposes no free models and no theme prompt. Circle text is required, center text and repeat optional, quality defaults to high (free generation: standard). Theme prompts cannot replace the literal inscription. LLM endpoint/model/key/reasoning settings are service-wide and not sent by the catalogue. See the upstream [API contract](https://github.com/takago/GaussianArt/blob/v0.1.6/docs/GENERATOR-API.md) and the [common contract](GENERATOR-API.md). Refresh connection/models when capabilities change. Older individual registrations can be consolidated using the identical URL/key/HTTP policy when idle; see [migration](V040-DEV2.md).
 
 ## Import examples without generation
 
@@ -46,7 +46,7 @@ python tools/import-gaussianart-samples.py --samples /path/to/GaussianArt/sample
 python tools/import-gaussianart-samples.py --samples /path/to/GaussianArt/samples --apply
 ```
 
-The first command validates pinned v0.1.3–v0.1.5 inventories and assets; the second imports into a running catalogue (administrator key from environment or hidden prompt). Identical versioned names and hashes are skipped; conflicting content is not overwritten. No automatic download or bundled GLB duplicates.
+The first command validates pinned v0.1.3–v0.1.5 inventories and assets; the second imports into a running catalogue (administrator key from environment or hidden prompt). Identical versioned names and hashes are skipped; conflicting content is not overwritten. No automatic download or bundled GLB duplicates. v0.1.6 ships the unchanged v0.1.5 sample inventory and assets.
 
 ## Validation status
 

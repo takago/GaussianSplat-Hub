@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 def prepare_art(d, bind, art_root=None):
     d.private_dir(d.STATE/'upstream')
-    source=Path(art_root).expanduser().resolve() if art_root else d.STATE/'upstream'/'GaussianArt'
+    source=Path(art_root).expanduser().resolve() if art_root else d.STATE/'upstream'/('GaussianArt-'+d.ART_TAG)
     if not source.exists():
         if art_root:
             raise d.DeployError('--art-root must refer to an existing checkout')
@@ -21,7 +21,7 @@ def prepare_art(d, bind, art_root=None):
         raise d.DeployError('Unexpected GaussianArt release tag')
     art_env=d.STATE/'gaussianart-service.env'
     d.private_write(art_env, '\n'.join(['# Independent GaussianArt settings; offline circles by default.',
-        'GS_ART_LLM_BASE_URL=','GS_ART_LLM_MODEL=','GS_ART_LLM_API_KEY=','GS_ART_LLM_ALLOW_HTTP=0',
+        'GS_ART_LLM_BASE_URL=','GS_ART_LLM_MODEL=','GS_ART_LLM_API_KEY=','GS_ART_LLM_ALLOW_HTTP=0','GS_ART_LLM_VERIFY_TLS=1',
         'GS_GENERATOR_KEY='+secrets.token_hex(32),'']))
     d.private_write(d.env_path('gaussianart'),d.config_line('GAUSSIANART_IMAGE',d.ART_IMAGE)+d.config_line('GAUSSIANART_SERVICE_ENV',art_env)+d.config_line('GS_ART_BIND',bind)+'GS_ART_PORT=8103\n')
     return source
@@ -97,11 +97,15 @@ def art_prompt(d, current):
     response=ask('Response mode (json_object/prompt/json_schema)','RESPONSE_MODE','json_object')
     stream=ask('Streaming (1/0)','STREAM','1')
     if effort not in ('auto','none','low','medium','high') or response not in ('json_object','prompt','json_schema') or stream not in ('0','1'):raise d.DeployError('Invalid LLM option')
+    verify=ask('TLS certificate and hostname verification (1/0)','VERIFY_TLS','1')
+    if verify not in ('0','1'):raise d.DeployError('Invalid TLS verification option')
+    if verify=='0' and u.scheme=='https':
+        d.confirm(False,'TLS peer identity will not be verified. Isolated development only. Continue?')
     allow='0'
     if u.scheme=='http':
         d.confirm(False,'HTTP sends credentials without TLS. Use only an isolated trusted network. Continue?')
         allow='1'
-    return {prefix+k:v for k,v in zip(d.ART_FIELDS,(url,model,key,effort,response,stream,allow))}
+    return {prefix+k:v for k,v in zip(d.ART_FIELDS,(url,model,key,effort,response,stream,allow,verify))}
 
 
 def test_art_llm(d, project, *, running=True):
@@ -119,7 +123,11 @@ def configure_art(d, project, *, initial=False, ack=False, overrides=None):
     updates=d.art_prompt(current) if overrides is None else overrides
     if updates is None:return False
     old=path.read_text();new=d.art_settings_text(old,updates)
-    if new==old:return False
+    if new==old:
+        # Older Art versions can silently ignore an unknown environment key.
+        if not initial and updates.get('GS_ART_LLM_VERIFY_TLS')=='0':
+            d.test_art_llm(project)
+        return False
     if not initial:d.confirm(ack,'Apply Art settings and recreate the container? Finish active jobs first.')
     # Test proposed settings in a disposable container, without publishing ports.
     # Keep the existing service running if the connection test fails.
@@ -171,11 +179,12 @@ def sync_ai(d, project, ack):
         row=json.loads(d.docker('exec',cid,'python','-c',ART_ASSIGNMENT,capture=True,quiet=True))
         if row is None:raise d.DeployError('Assign a Hub AI service to art_llm first; existing Art settings unchanged')
         if row['kind']!='llm':raise ValueError
-        if not row.get('verify_tls',True) and urlsplit(row['base_url']).scheme=='https':
-            raise d.DeployError('GaussianArt v0.1.5 requires TLS certificate verification; trust the provider CA and enable verification before sync')
+        verify=row.get('verify_tls',1)
+        if type(verify) not in (int,bool) or verify not in (0,1):raise ValueError
         updates={'GS_ART_LLM_BASE_URL':row['base_url'],'GS_ART_LLM_MODEL':row['model'],
                  'GS_ART_LLM_API_KEY':row['api_key'],'GS_ART_LLM_ALLOW_HTTP':str(int(row['allow_http'])),
-                 'GS_ART_LLM_TIMEOUT':str(int(row['timeout_seconds']))}
+                 'GS_ART_LLM_TIMEOUT':str(int(row['timeout_seconds'])),
+                 'GS_ART_LLM_VERIFY_TLS':str(int(verify))}
         if 'reasoning_effort' in row:
             if row['reasoning_effort'] not in ('auto','none','low','medium','high'):raise ValueError
             updates['GS_ART_LLM_REASONING_EFFORT']=row['reasoning_effort']

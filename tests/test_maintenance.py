@@ -228,3 +228,38 @@ def test_candidate_gpu_probe_targets_candidate_only(monkeypatch,tmp_path):
     assert calls[1][0][:9]==('idol','p','run','--rm','--no-deps','-T','--entrypoint','python','--pull')
     assert all(kw['_ignore_pin'] and kw['_source']==root for _,kw in calls)
     assert json.loads((root/'.candidate-image.json').read_text())['services']['idol']['image']==tag
+
+
+@pytest.mark.parametrize('actual', [d.ART_COMMIT, 'f'*40])
+def test_art_update_builds_exact_upstream_and_probes(monkeypatch,tmp_path,actual):
+    root=tmp_path/'candidate';root.mkdir();(root/'server').mkdir();(root/'server/__init__.py').write_text('__version__="0.7.1"\n')
+    d.compose_file('gaussianart').write_text('same');(root/'compose.gaussianart.yaml').write_text('same')
+    (root/'tools').mkdir();(root/'tools/deploy.py').write_text(f'ART_TAG={d.ART_TAG!r}\nART_COMMIT={d.ART_COMMIT!r}\nART_IMAGE={d.ART_IMAGE!r}\n')
+    commands=[];docker=[]
+    def run(a,**kw):
+        commands.append(a)
+        return (actual+'\n').encode() if 'rev-parse' in a else b'tracked archive'
+    monkeypatch.setattr(d,'managed_art_env',lambda:None)
+    monkeypatch.setattr(d,'run',run)
+    monkeypatch.setattr(d,'docker',lambda *a,**kw:docker.append((a,kw)))
+    monkeypatch.setattr(u,'image_id',lambda *a:NEW)
+    tag='gaussiansplat-hub-local/gaussianart:candidate'
+    if actual!=d.ART_COMMIT:
+        with pytest.raises(d.DeployError,match='Unexpected GaussianArt'):
+            u.build(d,'gaussianart','p','v0.7.1',SHA,root,tag)
+        assert not docker
+        return
+    assert u.build(d,'gaussianart','p','v0.7.1',SHA,root,tag)==NEW
+    assert d.ART_TAG in commands[0] and commands[-1][-1]==d.ART_COMMIT
+    assert docker[0][0][0]=='build' and docker[0][1]['input']==b'tracked archive'
+    assert 'org.opencontainers.image.revision='+d.ART_COMMIT in docker[0][0]
+    assert docker[1][0][:8]==('run','--rm','--pull','never','--network','none','--entrypoint','python')
+    assert tag in docker[1][0] and 'GS_ART_LLM_VERIFY_TLS' in docker[1][0][-1]
+
+
+def test_art_update_uses_independent_rollback(monkeypatch):
+    calls=mock_update(monkeypatch,name='gaussianart',fail=True)
+    with pytest.raises(d.DeployError,match='candidate failed'):
+        u.update(d,'gaussianart','v0.7.1',True,True,True)
+    assert calls[-2:]==[('stop','gaussianart'),('switch','gaussianart',OLD)]
+    assert u.recover_record(d,'gaussianart')['status']=='rolled-back'

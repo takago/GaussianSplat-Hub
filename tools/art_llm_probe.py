@@ -1,6 +1,7 @@
 """Run inside pinned GaussianArt image; exercise the actual configured planner."""
 import json
 import math
+import os
 import re
 import signal
 import time
@@ -15,6 +16,12 @@ def main():
         return 2
     try:
         config = LLMConfig.from_env(settings)
+        # Check the inherited value even on older Art, whose settings reader
+        # silently drops the new key. Never report success for ignored opt-out.
+        requested = os.environ.get('GS_ART_LLM_VERIFY_TLS', '1')
+        if requested not in ('0','1') or getattr(config, 'verify_tls', True) is not (requested == '1'):
+            print('LLM: TLS setting unsupported or invalid; update GaussianArt to v0.1.6+')
+            return 1
         planner = OpenAIPlanner(config)
     except Exception:
         print('LLM: invalid configuration or TLS trust setup')
@@ -42,7 +49,7 @@ def main():
         return 1
     finally:
         signal.alarm(0)
-    print(f'LLM: PASS ({time.monotonic()-start:.2f}s; streaming={config.stream}; response={config.response_mode})')
+    print(f'LLM: PASS ({time.monotonic()-start:.2f}s; streaming={config.stream}; response={config.response_mode}; TLS verification={requested})')
     return 0
 
 

@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.7.0
+# GaussianSplat-Hub v0.7.1
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -38,7 +38,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.0 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -86,7 +86,7 @@ Generateではファイル選択，画像貼り付け（Ctrl+V / ⌘V），Web�
 
 外部AIサービスの設定は登録後も編集できます．LLMの推論強度をautoにすると`reasoning_effort`を送信しません．TLS証明書検証は既定で有効です．検証無効化より信頼済みCAの設定を推奨します．モデル照会は推論を行いませんが，接続テストやAI Testでは外部サービス側の利用料金が発生する場合があります（画面に注意書きを表示）．
 
-GaussianArtにも登録済みLLMを使う場合は，用途を割り当て，ジョブ完了後に `bash manage.sh sync-ai gaussianart --ack-stop` で明示的に同期します．GaussianArt v0.1.5はTLS証明書検証の無効化に非対応です．詳細は[外部AIサービスの設定とAPI](docs/AI-SERVICES.md)をご覧ください．
+GaussianArtにも登録済みLLMを使う場合は，用途を割り当て，ジョブ完了後に `bash manage.sh sync-ai gaussianart --ack-stop` で明示的に同期します．管理対象のGaussianArt v0.1.6ではTLS証明書検証設定（既定は有効）も同期します．同期前にArtを個別更新してください．詳細は[外部AIサービスの設定とAPI](docs/AI-SERVICES.md)をご覧ください．
 
 ## 3．プログラムから利用する（REST API）
 
@@ -136,7 +136,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.0` |
+| 更新計画 | `bash manage.sh update server --target v0.7.1` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

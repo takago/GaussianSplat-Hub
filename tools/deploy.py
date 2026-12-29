@@ -32,9 +32,9 @@ LABELS = dict(zip(NAMES, ('GaussianSplat-Hub', 'Idol', 'UniSHARP', 'GaussianArt'
 PREFIXES = dict(zip(NAMES, ('GS', 'GS_IDOL', 'GS_UNISHARP', 'GS_ART')))
 KEYS = dict(zip(NAMES, ('GS_API_KEY', 'GS_IDOL_KEY', 'GS_UNISHARP_KEY', 'GS_GENERATOR_KEY')))
 NETWORK = 'gaussiansplat-hub-local'
-ART_TAG = 'v0.1.5'
-ART_COMMIT = '47cf4455b21c6e8d6fdb554bd2bfcc08ec1adb56'
-ART_IMAGE = 'gaussianart:v0.1.5-47cf4455b21c'
+ART_TAG = 'v0.1.6'
+ART_COMMIT = 'b0d91ca58b5120e75c8ea35470c805f89df498bb'
+ART_IMAGE = 'gaussianart:v0.1.6-b0d91ca58b51'
 CHECKPOINT_SHA = '1ccc570f51f9025431f4a5d672ab1e6f90a70d4b9383ada1d9a9b7a6755dd4f7'
 CHECKPOINT_URL = 'https://huggingface.co/Insta360-Research/Unisharp/resolve/main/pretained_model.pt'
 
@@ -350,7 +350,7 @@ def prepare_art(bind, art_root=None):
 
 
 
-ART_FIELDS = ('BASE_URL','MODEL','API_KEY','REASONING_EFFORT','RESPONSE_MODE','STREAM','ALLOW_HTTP')
+ART_FIELDS = ('BASE_URL','MODEL','API_KEY','REASONING_EFFORT','RESPONSE_MODE','STREAM','ALLOW_HTTP','VERIFY_TLS')
 
 
 def managed_art_env():

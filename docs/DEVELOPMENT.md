@@ -20,7 +20,7 @@ Tests include signed model roundtrips, malformed models/images, distinct keys an
 
 ## Roadmap
 
-Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display on the intended deployment; record actual coverage and limitations. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt v0.1.5 free/circle integration, capability-driven UI and explicit release sample import are included; see [v0.4.0-dev2](V040-DEV2.md). Multi-view reconstruction remains future work.
+Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display on the intended deployment; record actual coverage and limitations. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt v0.1.6 free/circle integration, capability-driven UI and explicit release sample import are included; see [v0.4.0-dev2](V040-DEV2.md). Multi-view reconstruction remains future work.
 
 ## Browser Viewer
 

@@ -1,58 +1,70 @@
-# Optional private MCP service (v0.6.0-dev1)
+# Hub 内蔵 MCP / Embedded private MCP (v0.6.0-dev2)
 
-The adapter is independent of Hub and GPU services. It calls existing REST only. No shared DB, Docker socket, signing key or model volume. The development version uses the official [MCP Python SDK v2](https://py.sdk.modelcontextprotocol.io/) pinned to `mcp==2.4.1` in its own environment, with stdio and Streamable HTTP. It can also connect to a v0.5.1-preview1 Hub (same REST API v1). The optional service has a separate Compose project; existing four-service `setup.sh`/`manage.sh` are unchanged.
+MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 
-**Security boundary:** one private Hub administrator key is delegated to the adapter; a distinct MCP key authenticates every HTTP request. This is for trusted operators on localhost/SSH tunnels, not a multi-user OAuth service or a public ChatGPT connector. No browser CORS, arbitrary URLs, local file paths, service registration/deletion, content deletion, or Docker management tools. The HTTP wrapper rejects all Origin headers and non-localhost Host headers; SDK transport security remains enabled. Never expose a plaintext bearer endpoint on the Internet. Catalogue names/prompts may contain untrusted instructions; hosts must treat them as data. Read-only mode still allows trusted operators to view private content/job history and explicitly refresh service capability state. Enable generation only for trusted agents; tool annotations are hints, not approval enforcement.
+**Security:** use a distinct MCP key, not `GS_API_KEY`. Generation/cancellation are disabled unless explicitly enabled. All HTTP requests to `/mcp` require the MCP key; the REST API still requires the Hub key. The HTTP guard rejects Origin and non-localhost Host headers; the SDK's own transport security remains enabled. Host checking is DNS-rebinding protection, **not a network firewall**. Hub on `0.0.0.0` still exposes its port on the network. Restrict ingress and use SSH tunnels or trusted HTTPS where applicable; never expose bearer keys over untrusted plaintext HTTP. No OAuth, per-user credentials, arbitrary file paths/URLs, content deletion or Docker management tools. Tool annotations are hints, not an approval mechanism. The trusted operator can see private catalogue/job metadata. Treat returned metadata as untrusted data.
 
-## Native/stdio (no Docker or additional host ports)
+## 既存 Docker 環境 / Managed Docker
 
-From a checkout on the MCP client host:
+First update only the Hub image using the usual `manage.sh update server` procedure. The four base Compose definitions are byte-identical to dev1. MCP packages are installed in the CPU Hub image only, not Idol or UniSHARP. The Hub remains usable with MCP disabled. Finish jobs and remote cleanup and pause **all** client writes before updating or configuring MCP.
 
-```bash
-python3 -m venv .mcp-venv
-.mcp-venv/bin/python -m pip install -r requirements-mcp.txt
-.mcp-venv/bin/python tools/test-mcp-sdk.py
-export GS_MCP_HUB_URL=http://127.0.0.1:27750
-read -rsp 'Hub API key: ' GS_MCP_HUB_KEY; echo
-export GS_MCP_HUB_KEY
-export GS_MCP_ENABLE_GENERATION=0
-.mcp-venv/bin/python -m hub_mcp.service --transport stdio
+```sh
+# On the checked-out dev2 branch after patch/commit and local tag creation:
+bash manage.sh update server --target v0.6.0-dev2 --local-tag
+bash manage.sh update server --target v0.6.0-dev2 --local-tag --apply --ack-stop
+bash manage.sh version
+# Configure embedded MCP read access (prompts for an existing 64-hex MCP key;
+# Enter generates a random new key; it is not printed).
+bash manage.sh config-mcp server --mcp-mode read --ack-stop
 ```
 
-Configure the MCP host to launch the absolute `.mcp-venv/bin/python` with args `-m hub_mcp.service --transport stdio`, working directory the checkout, and environment supplied securely by the host. Stdio is a protocol stream, not an interactive terminal UI. For a remote Hub prefer an SSH tunnel or trusted HTTPS. Non-loopback HTTP upstream is rejected unless `GS_MCP_ALLOW_HTTP=1` is explicitly set for an isolated, trusted network. TLS uses system trust (or `SSL_CERT_FILE`/`SSL_CERT_DIR`); no certificate bypass, proxies or redirects. Keys must be 24–512 printable ASCII characters (no whitespace).
+The command checks the running image and Compose hash, refuses active jobs, saves the previous private configuration, recreates only Hub with the same image and topology, and verifies authenticated REST and MCP initialize. On a failed configuration/recreation probe it restores the previous configuration and attempts to restart the same image. It never restores/overwrites data. If recovery fails, stop and inspect the status/logs locally. The advisory management lock does not stop direct API/Docker clients. The configuration is stored in `.hub/mcp-server.json` (mode 600), included in private backups, and read by all managed Hub Compose commands. Do not copy its contents to public logs. Do not use bare `docker compose up` to bypass the managed overlay/image pin.
 
-## Docker on michael (optional)
+The first enable prompt can accept the key generated by `openssl rand -hex 32` in the previous `.env.mcp`; there is no need to copy the old Hub key or URL. If the old key is not 64 hex characters, generate a new managed key and update the client. The old `.env.mcp` is preserved but ignored by the embedded runtime. Stop the old sidecar **after** testing the new endpoint, before enabling writes on both endpoints; pause old clients during migration. Check its ownership using Docker labels:
 
-Existing `--local` Hub must be reachable as `gs-hub-server:8000` on the managed `gaussiansplat-hub-local` network. If not, use native mode and a loopback published Hub port; do not automatically change the running Hub network.
-
-```bash
-docker network inspect gaussiansplat-hub-local --format '{{index .Labels "org.gaussiansplat.hub"}}'
-# Expected: local
-cd ~/GaussianSplat-Hub
-# Create a new config only, never overwrite existing settings.
-(umask 077; set -o noclobber; cat .env.mcp.example > .env.mcp)
-chmod 600 .env.mcp
-# Edit .env.mcp: copy existing GS_API_KEY into GS_MCP_HUB_KEY,
-# and create separate random GS_MCP_HTTP_KEY (e.g. openssl rand -hex 32).
-# Keep GS_MCP_ENABLE_GENERATION=0 for initial test.
-${EDITOR:-nano} .env.mcp
-# Only MCP is built/started. Do NOT use setup.sh all or down -v.
-docker compose --env-file .env.mcp -f compose.mcp.yaml build mcp
-docker compose --env-file .env.mcp -f compose.mcp.yaml up -d --no-deps mcp
-docker compose --env-file .env.mcp -f compose.mcp.yaml ps
+```sh
+docker ps -a --filter label=com.docker.compose.project=gaussiansplat-mcp --filter label=com.docker.compose.service=mcp
+# Only if the displayed container is the legacy dev1 MCP service:
+docker stop gaussiansplat-mcp-mcp-1
 ```
 
-MCP is published at `http://127.0.0.1:27751/mcp` by default, Hub remains port 27750. Compose uses `GS_MCP_PORT`; ensure it is free. Explicitly use `--env-file .env.mcp` for all MCP Compose operations. `docker compose config` and container inspect may disclose secrets; do not paste their output. Use `docker compose --env-file .env.mcp -f compose.mcp.yaml stop mcp` or `up -d --no-deps --build mcp` for MCP maintenance; not managed by Hub update/rollback in this version. No persistent data of its own.
+No global prune, volume deletion or automatic sidecar removal. If its name differs, use the actual inspected container ID. Keep its config/image for temporary migration recovery. The only normal services after migration are Hub, Idol, UniSHARP, GaussianArt (as installed).
 
-From client host use a tunnel (keep open): `ssh -N -L 27751:127.0.0.1:27751 takago.ai@michael`. Configure a Streamable HTTP MCP client with URL `http://127.0.0.1:27751/mcp` and `Authorization: Bearer <separate MCP key>` (not Hub key). Some clients do not support static bearer headers or private tunneled endpoints; use stdio in that case. No OAuth/discovery or public ingress is provided.
+## Client test / クライアント試験
 
-```bash
+From artemis use a separate terminal for the SSH tunnel (example published port 27750 on michael):
+
+```sh
+ssh -N -L 27751:127.0.0.1:27750 takago.ai@michael
+```
+
+The **client-local** port 27751 is optional; the server no longer needs that port. Use the actual bound Hub address if it does not listen on loopback. In another terminal:
+
+```sh
 read -rsp 'MCP HTTP key: ' GS_MCP_HTTP_KEY; echo
 export GS_MCP_HTTP_KEY
 .mcp-venv/bin/python tools/test-mcp-sdk.py --url http://127.0.0.1:27751/mcp
 ```
 
-The smoke test reads info/list only. A request without MCP key must return 401; a browser Origin must be rejected. Once read-only tests succeed, set `GS_MCP_ENABLE_GENERATION=1` in `.env.mcp` and explicitly recreate MCP only with `up -d --no-deps --force-recreate mcp`. Do not change Hub credentials. Test a circle offline job first, then free LLM and image jobs as desired.
+Configure the MCP client with that URL and `Authorization: Bearer <MCP key>`; this is a private tunnel, not a public ChatGPT connector. After read tests pass and the old sidecar is stopped, explicitly enable generation if desired:
+
+```sh
+bash manage.sh config-mcp server --mcp-mode generate --ack-stop
+# Disable generation again (same MCP key):
+bash manage.sh config-mcp server --mcp-mode read --ack-stop
+# Disable the endpoint entirely (removes the live overlay, backup remains):
+bash manage.sh config-mcp server --mcp-mode off --ack-stop
+```
+
+The operator should pause clients and finish jobs each time. Configuration changes are separate from image updates; an earlier image rollback may refuse because configuration differs. For rollback to the pre-MCP image, disable MCP first, then review `manage.sh rollback server`; existing strict data/config compatibility checks still apply. No data is overwritten. If rollback is refused, do not bypass the checks.
+
+## Native Hub / ネイティブ版
+
+Install both requirements in the Hub environment. Set `GS_MCP_ENABLED=1`, `GS_MCP_HTTP_KEY` (distinct secret, 24–512 printable ASCII without spaces) and `GS_MCP_ENABLE_GENERATION=0` in the process environment, then start Hub as usual. Invalid or reused keys fail startup when MCP is enabled. With MCP disabled, SDK is not imported. Do not set `GS_MCP_HUB_URL` or `GS_MCP_HUB_KEY` for embedded MCP; the internal adapter uses the existing Hub credential in memory.
+
+## Optional stdio bridge / クライアント側 stdio
+
+For an MCP host that only supports stdio, retain the lightweight client-side bridge. It calls the Hub REST endpoint (including old compatible Hub releases). It is not a fifth Docker service. Install `requirements-mcp.txt` in a client-side venv and configure `GS_MCP_HUB_URL`, `GS_MCP_HUB_KEY`, `GS_MCP_ENABLE_GENERATION=0`. Launch `.mcp-venv/bin/python -m hub_mcp.service --transport stdio` with the checkout as working directory. The bridge delegates the Hub key, so use only trusted hosts. For remote REST use a tunnel or trusted HTTPS; non-loopback HTTP needs explicit `GS_MCP_ALLOW_HTTP=1` for private development. No TLS bypass. A localhost-only standalone HTTP bridge is also retained for debugging; prefer the embedded endpoint for deployment.
 
 ## Tools
 
@@ -75,4 +87,4 @@ Use `list_services`, `refresh_service` for intended service, then `list_generato
 
 ## Verification / remaining work
 
-Core REST adapter and HTTP guard are tested without SDK, GPU or Docker. `tools/test-mcp-sdk.py` requires pinned SDK and checks real in-process discovery/invocation, optionally a deployed Streamable HTTP endpoint. The authoring environment lacks the SDK and Docker, so SDK installation, MCP handshake/transport, Docker build, real generators and client compatibility must be verified before a public preview. Use a separate test environment first. Public OAuth, scoped Hub keys, MCP managed update, and large binary streaming through MCP are deferred.
+Install `requirements.txt`, `requirements-dev.txt` and `requirements-mcp.txt` into one test venv for the embedded acceptance test. Run `python tools/test-mcp-sdk.py` (SDK discovery and tools), then `python tools/test-mcp-sdk.py --embedded` (real SDK, Uvicorn, disposable Hub in both read/generate modes). `--url` verifies the running endpoint. The regular CPU suite tests the ASGI bridge, auth separation, lifecycle, REST multipart and managed configuration with a substitute SDK ASGI app. It does not substitute for actual SDK/HTTP acceptance. The dev1 SDK and standalone Docker communication were operator-confirmed; dev2 SDK co-installation, integrated Docker startup, real generation and configuration recovery require new acceptance. Public OAuth and multi-user authorization are deferred.

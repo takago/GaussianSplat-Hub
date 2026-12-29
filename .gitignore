@@ -42,7 +42,6 @@ __pycache__/
 
 /.cli-venv/
 
-!.env.mcp.example
 /.mcp-venv/
 /examples/cpp/hub-example
 /examples/csharp/bin/

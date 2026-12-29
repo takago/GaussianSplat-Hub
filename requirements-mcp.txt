@@ -1,3 +1,3 @@
-# Independent environment; never install into the GPU or Hub runtime.
+# Hub MCP and optional stdio client environment; never install into GPU images.
 mcp==2.4.1
 httpx==0.28.1

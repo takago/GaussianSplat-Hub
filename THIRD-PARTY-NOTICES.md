@@ -16,4 +16,4 @@ Three.js 0.188.0 (MIT, https://github.com/mrdoob/three.js) is installed with npm
 
 ### Optional MCP adapter
 
-MCP Python SDK (`mcp==2.4.1`, MIT, https://github.com/modelcontextprotocol/python-sdk) is installed separately with its dependencies from PyPI, not bundled in the Hub runtime or source distribution. The REST C++ example links to system libcurl; other examples use standard runtime libraries. Review dependency notices for any distributed container.
+MCP Python SDK (`mcp==2.4.1`, MIT, https://github.com/modelcontextprotocol/python-sdk) is installed with its dependencies from PyPI in the CPU Hub Docker image (and optional client-side stdio environment), not vendored in the source distribution or installed in GPU images. The REST C++ example links to system libcurl; other examples use standard runtime libraries. Review dependency notices for any distributed container.

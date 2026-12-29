@@ -148,6 +148,8 @@ def build(d,name,project,target,sha,root,tag):
     # Compare exact recipes; no implicit network/volume/env migration.
     if (root/d.compose_file(name).name).read_bytes()!=d.compose_file(name).read_bytes():
         raise d.DeployError('Target Compose definition changed; explicit migration required')
+    if name=='server' and (d.STATE/'mcp-server.json').exists() and not (root/'server/mcp_integration.py').is_file():
+        raise d.DeployError('Target does not support embedded MCP; disable it before a reviewed migration')
     if release.source_version(root)!=target:raise d.DeployError('Target source version does not match tag')
     if name=='gaussianart':
         art=art_constants(root)

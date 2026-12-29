@@ -36,4 +36,4 @@ Server, generator API and browser logic remain unchanged except for version stri
 
 ## REST examples and optional MCP
 
-See [examples](../examples/README.md) and [MCP](MCP.md). `server/api_docs.py` documents the existing wire contract without response filtering; `hub_mcp` uses only HTTP and is not imported by the Hub. Run `python -m pytest -q tests/test_api_docs.py tests/test_mcp_adapter.py`; actual SDK tests are separate in `tools/test-mcp-sdk.py`.
+See [examples](../examples/README.md) and [MCP](MCP.md). `server/api_docs.py` documents the existing wire contract without response filtering; `hub_mcp` uses only REST; `server/mcp_integration.py` embeds it via ASGI when explicitly enabled. Run `python -m pytest -q tests/test_api_docs.py tests/test_mcp_adapter.py tests/test_embedded_mcp.py`; actual SDK tests are separate in `tools/test-mcp-sdk.py`.

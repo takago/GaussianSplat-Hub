@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.6.0-dev1
+# GaussianSplat-Hub v0.6.0-dev2
 
-**Development v0.6.0-dev1:** language-neutral REST API documentation and examples (curl, Python, C#, JavaScript, C++), plus an independent opt-in MCP adapter. See [REST examples](examples/README.md), [API contract](docs/API.md) and [MCP setup](docs/MCP.md). Existing REST wire format, database and four-service Compose configuration are unchanged. SDK/HTTP transport and Docker acceptance are still pending. This is not a public preview.
+**Development v0.6.0-dev2:** REST API and five-language examples retained; MCP is now an opt-in interface embedded in Hub at `/mcp` on the same port. See [MCP setup and migration](docs/MCP.md). No extra Docker service is required. The existing REST wire format, database, generator services and four base Compose recipes are unchanged. Integrated SDK/Docker acceptance is pending.
 
 
 
@@ -24,7 +24,7 @@ bash manage.sh status
 
 Review each upstream license before supplying acceptance flags. Select only needed services. For a fresh single-host deployment: `bash setup.sh server gaussianart --local` installs and registers GaussianArt using a private Docker network. Add a local generator later with `bash setup.sh idol --local` (after license review); it registers automatically if the managed local Hub is running. GPU probes use the service image only, with no extra diagnostic image. For separated hosts, set `--bind <host IPv4>` on first setup, restrict access, use trusted HTTPS, and register the generator origin once in Services. Existing `.env` files and catalogue volume identities are preserved; native data migration is manual. See [deployment and maintenance guide](docs/DEPLOYMENT.md). Broader GPU compatibility, performance and recovery tests remain pending.
 
-Use `bash setup.sh server --port 8080` for a custom published port or `--auto-port` to opt in to the next free port. New `--local` generators have no published host port. Existing containers require explicit `manage.sh port`, `manage.sh bind` or `manage.sh hide` and acknowledgement of job interruption. Use the WebUI remotely; the existing REST API remains available for application integration and future MCP. The separate content CLI has been removed. On the generator host, interactive Art setup offers LLM or offline mode. Change settings with `bash manage.sh config gaussianart`, and test the running container with `bash manage.sh test-llm gaussianart`. See [deployment](docs/DEPLOYMENT.md#gaussianart-llm-configuration).
+Use `bash setup.sh server --port 8080` for a custom published port or `--auto-port` to opt in to the next free port. New `--local` generators have no published host port. Existing containers require explicit `manage.sh port`, `manage.sh bind` or `manage.sh hide` and acknowledgement of job interruption. Use the WebUI remotely; the existing REST API remains available for application integration and embedded MCP. The separate content CLI has been removed. On the generator host, interactive Art setup offers LLM or offline mode. Change settings with `bash manage.sh config gaussianart`, and test the running container with `bash manage.sh test-llm gaussianart`. See [deployment](docs/DEPLOYMENT.md#gaussianart-llm-configuration).
 
 ## Maintenance (existing managed deployment)
 

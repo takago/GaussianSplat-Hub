@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.6.0-dev1
+# GaussianSplat-Hub v0.6.0-dev2
 
-**v0.6.0-dev1（開発版）**：REST APIのOpenAPI仕様を整備し，curl・Python・C#・JavaScript・C++の[サンプル](examples/README.md)と，独立した[MCPアダプター](docs/MCP.md)を追加しました．既存のREST API，DB，生成処理，4サービスのDocker構成は変更していません．MCP SDKと実機通信の確認は未完了です．専用のC# SDKは追加しません．
+**v0.6.0-dev2（開発版）**：MCPをHubに内蔵し，同じポートの `/mcp` で利用できるようにしました．既定では無効で，管理コマンドから明示的に有効化します．[導入・移行手順](docs/MCP.md)．REST API・5言語のサンプル・DB・生成処理・既存Compose構成を維持しています．内蔵版のSDK・Docker実機検証は未完了です．
 
 
 
@@ -25,7 +25,7 @@ bash manage.sh backup server --ack-stop  # 全クライアントの書き込み�
 
 `bash setup.sh server --port 8080` でポートを指定できます．使用中の場合は対話式で空きポートを提案し，`--auto-port` で自動選択も可能です．新規の `--local` 生成サービスはホスト側ポートを公開しません．既存コンテナの変更は `bash manage.sh port server --port 8081 --ack-stop` ，`bash manage.sh bind server --bind 0.0.0.0 --ack-stop` または `bash manage.sh hide idol --ack-stop` で明示的に行います．データ・キーは維持されますが，コンテナ再作成前にジョブを終了してください．
 
-リモート利用はWebUIを基本とし，既存REST APIはアプリ連携・将来のMCP用として維持します．専用CUIクライアントは削除しました．GaussianArtの初回対話式セットアップではLLMを設定できます．変更は `bash manage.sh config gaussianart`，稼働中のLLM試験は `bash manage.sh test-llm gaussianart` を生成ホスト上で実行します．[導入・運用ガイド](docs/DEPLOYMENT.md#gaussianart-llm-configuration) を参照してください．
+リモート利用はWebUIを基本とし，既存REST APIはアプリ連携・内蔵MCP用として維持します．専用CUIクライアントは削除しました．GaussianArtの初回対話式セットアップではLLMを設定できます．変更は `bash manage.sh config gaussianart`，稼働中のLLM試験は `bash manage.sh test-llm gaussianart` を生成ホスト上で実行します．[導入・運用ガイド](docs/DEPLOYMENT.md#gaussianart-llm-configuration) を参照してください．
 
 ## Docker自動セットアップ
 

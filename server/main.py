@@ -161,4 +161,7 @@ def create_app(config=None):
             row_for(c,kind,id);c.execute('DELETE FROM contents WHERE id=?',(str(id),));c.commit();shutil.rmtree(store/str(id),ignore_errors=True)
         return {'deleted':str(id)}
     install_api_docs(app, public_read=cfg.public_read)
+    if cfg.mcp_enabled:
+        from .mcp_integration import install_mcp
+        install_mcp(app,cfg)
     return app

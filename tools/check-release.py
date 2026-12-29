@@ -106,6 +106,8 @@ web-viewer/tests/test_serve.py
 EXPECTED |= {'tools/deploy_art.py','tools/deploy_uninstall.py','tools/deploy_state.py','tools/deploy_release.py','tools/deploy_backup.py','tools/deploy_update.py','tests/test_maintenance.py','docs/MAINTENANCE.md','docs/BACKUP-RESTORE.md'}
 EXPECTED |= {'examples/csharp/Program.cs', 'hub_mcp/Dockerfile', 'tests/test_mcp_adapter.py', 'hub_mcp/__init__.py', 'server/api_docs.py', 'examples/javascript/hub.mjs', 'requirements-mcp.txt', 'hub_mcp/client.py', 'hub_mcp/service.py', 'compose.mcp.yaml', 'tests/test_api_docs.py', 'examples/cpp/hub.cpp', 'tools/test-mcp-sdk.py', '.env.mcp.example', 'examples/python/hub.py', 'examples/README.md', 'examples/curl/hub.sh', 'examples/csharp/HubExample.csproj', 'docs/MCP.md'}
 EXPECTED.add('tools/test-rest-examples.py')
+EXPECTED -= {'hub_mcp/Dockerfile','compose.mcp.yaml','.env.mcp.example'}
+EXPECTED |= {'server/mcp_integration.py','tools/deploy_mcp.py','tests/test_embedded_mcp.py'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -129,7 +131,7 @@ def tree():
 
 
 def version():
-    expected = '0.6.0-dev1'
+    expected = '0.6.0-dev2'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())
@@ -154,8 +156,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 318 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 318+ cases collected, no failures/errors')
+    if len(cases) < 328 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 328+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

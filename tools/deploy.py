@@ -25,7 +25,7 @@ STATE = ROOT / '.hub'
 # Direct script execution and import by tests share the same modules.
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from tools import deploy_state, deploy_release, deploy_backup, deploy_update, deploy_art, deploy_uninstall
+from tools import deploy_state, deploy_release, deploy_backup, deploy_update, deploy_art, deploy_uninstall, deploy_mcp
 NAMES = ('server', 'idol', 'unisharp', 'gaussianart')
 PORTS = dict(zip(NAMES, (8000, 8101, 8102, 8103)))
 LABELS = dict(zip(NAMES, ('GaussianSplat-Hub', 'Idol', 'UniSHARP', 'GaussianArt')))
@@ -216,6 +216,9 @@ def compose(name, project, *args, _source=None, _overlay=None, _ignore_pin=False
         cmd += ['-f',local_path(name)]
     if private_path(name).exists():
         cmd += ['-f',private_path(name)]
+    if name=='server':
+        mcp=deploy_mcp.overlay(sys.modules[__name__])
+        if mcp is not None:cmd += ['-f',mcp]
     if not _ignore_pin:
         pin = deploy_state.pin_file(sys.modules[__name__], name)
         if pin is not None:cmd += ['-f',pin]
@@ -617,7 +620,7 @@ def parser():
     s.add_argument('--accept-idol-licenses',action='store_true');s.add_argument('--accept-unisharp-nc',action='store_true')
     s.add_argument('--checkpoint',help='Existing verified UniSHARP checkpoint; otherwise download')
     s.add_argument('--art-root',help='Existing GaussianArt checkout containing pinned tag')
-    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall','version','check-update','update','rollback','verify-backup'))
+    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall','version','check-update','update','rollback','verify-backup','config-mcp'))
     m.add_argument('services',nargs='*',metavar='SERVICE');m.add_argument('--ack-stop',action='store_true',help='Acknowledge interruption of active jobs for restart/backup')
     m.add_argument('--port',type=port_number,help='New published host port for port action')
     m.add_argument('--bind',help='New IPv4 host address for bind action')
@@ -627,6 +630,7 @@ def parser():
     m.add_argument('--include-preview',action='store_true',help='Check-update: include preview and release candidates')
     m.add_argument('--local-tag',action='store_true',help='Update: use an explicitly reviewed local tag (development only)')
     m.add_argument('--apply',action='store_true',help='Update/rollback: apply the plan; also requires --ack-stop')
+    m.add_argument('--mcp-mode',choices=('off','read','generate'),help='config-mcp server: disable, allow reads, or allow generation')
     m.add_argument('--backup-dir',type=Path,help='Verify-backup: directory containing a complete backup')
     return p
 
@@ -637,6 +641,7 @@ def main(argv=None):
     d=sys.modules[__name__]
     if args.mode=='manage':
         action=args.action
+        if args.mcp_mode is not None and action!='config-mcp':raise DeployError('--mcp-mode requires config-mcp')
         if args.apply and action not in ('update','rollback'):raise DeployError('--apply requires update or rollback')
         if (args.target or args.local_tag) and action!='update':raise DeployError('--target and --local-tag require update')
         if args.include_preview and action!='check-update':raise DeployError('--include-preview requires check-update')
@@ -725,6 +730,9 @@ def legacy_main(args):
         print('Setup complete. Health/API checks are not GPU inference or rendering tests.')
         if 'gaussianart' in names:print('LLM configuration: manage.sh config gaussianart; test running settings: manage.sh test-llm gaussianart.')
         return
+    if args.action=='config-mcp':
+        if names!=['server'] or args.mcp_mode is None:raise DeployError('Use config-mcp server --mcp-mode off|read|generate --ack-stop')
+        return deploy_mcp.configure(sys.modules[__name__],args.mcp_mode,args.ack_stop)
     if args.action=='register':
         if 'server' in names:raise DeployError('Select generator(s) to register')
         for name in names:register_local(name,project_for('server'))

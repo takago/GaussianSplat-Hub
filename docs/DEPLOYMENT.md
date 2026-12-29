@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.0-dev1 — Docker deployment / 導入・運用
+# GaussianSplat-Hub v0.6.0-dev2 — Docker deployment / 導入・運用
 
 This is a source-only preview. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Existing REST/Generator API, database schema, signatures and formats are unchanged. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 
@@ -101,7 +101,7 @@ Backups are private under `.hub/backups/` and contain secrets. See [backup and r
 
 ## Scope / 今後の開発
 
-Test Server Docker including persistence and restore, Idol/UniSHARP GPU inference, Art setup and same-host/remote registration on real hosts. Then consider MCP, restricted AI credentials and a simple StereoKit C# API. Keep independent generator APIs, open formats, documented algorithms and permissive core license. See [CITATION.cff](../CITATION.cff) for research attribution; upstream licenses and citations remain separate. The dedicated content CLI was removed; the REST API and offline signature verification utility remain. No MCP or generation algorithm changes.
+Test Server Docker including persistence and restore, Idol/UniSHARP GPU inference, Art setup and same-host/remote registration on real hosts. MCP is an opt-in Hub interface; see [MCP setup](MCP.md). Keep REST language-neutral and provide examples rather than a dedicated C# SDK. Keep independent generator APIs, open formats, documented algorithms and permissive core license. See [CITATION.cff](../CITATION.cff) for research attribution; upstream licenses and citations remain separate. The dedicated content CLI was removed; the REST API and offline signature verification utility remain. No generation algorithm changes.
 
 ## Uninstall / アンインストール
 

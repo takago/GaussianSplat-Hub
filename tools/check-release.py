@@ -108,7 +108,7 @@ EXPECTED |= {'examples/csharp/Program.cs', 'hub_mcp/Dockerfile', 'tests/test_mcp
 EXPECTED.add('tools/test-rest-examples.py')
 EXPECTED -= {'hub_mcp/Dockerfile','compose.mcp.yaml','.env.mcp.example'}
 EXPECTED |= {'server/mcp_integration.py','tools/deploy_mcp.py','tests/test_embedded_mcp.py'}
-EXPECTED |= {'tools/mcp-tester.py','tests/test_release_readiness.py'}
+EXPECTED |= {'tools/mcp-tester.py','tests/test_release_readiness.py','tools/release-env.py','tests/test_release_env.py'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -157,8 +157,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 339 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 339+ cases collected, no failures/errors')
+    if len(cases) < 343 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 343+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

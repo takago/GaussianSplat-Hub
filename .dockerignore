@@ -50,3 +50,5 @@ server/web/viewer-dist
 examples/csharp/bin
 examples/csharp/obj
 examples/cpp/hub-example
+
+.release-venv

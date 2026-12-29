@@ -58,3 +58,7 @@ make run PYTHON=python
 ```
 
 Open http://127.0.0.1:8000/ and use the private Hub key. The native catalogue uses `data/` unless `GS_DATA_DIR` is set. The managed Docker update commands do not manage native processes. Do not copy or migrate data while the server is writing.
+
+## Release environment
+
+For release preparation, use `bash publish.sh doctor`, `bash publish.sh bootstrap`, then `bash publish.sh prepare`. See [release checklist](RELEASE-CHECK.md) for system dependencies and real deployment acceptance. The bootstrap installs the pinned SPZ encoder with the shared-zstd adapter, plus development and MCP requirements, in `.release-venv`. It is separate from production and GPU environments. Reuse it for subsequent releases in the same checkout; rerun bootstrap when requirements change. No test skips or automatic publishing are introduced.

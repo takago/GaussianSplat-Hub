@@ -6,24 +6,45 @@ tag=v0.6.0
 base=9188384ca1722e9dfe6a45488df1149aae67c068
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
+if [[ -z ${PYTHON:-} && -x .release-venv/bin/python ]]; then python=.release-venv/bin/python; fi
 fail(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 mode=${1:-help}
 case "$mode" in help|--help|-h) cat <<'HELP'
+bash publish.sh doctor
+bash publish.sh bootstrap
 bash publish.sh --check-origin
 bash publish.sh prepare
 bash publish.sh publish --acceptance-verified
+doctor: collect missing host and Python prerequisites; no installation.
+bootstrap: install all Python dependencies into .release-venv (or explicit PYTHON venv); no sudo.
 prepare: requires official SPZ, full regression, Viewer build, MCP SDK tests and examples; no push.
 publish: only after completing docs/RELEASE-CHECK.md and reviewing actual acceptance.
 HELP
 exit 0;; esac
 shift
 case "$mode" in
+  doctor|bootstrap) [[ $# == 0 ]] || fail 'Unexpected arguments';;
   --check-origin) [[ $# == 0 ]] || fail 'Unexpected arguments';;
   prepare) [[ $# == 0 ]] || fail 'Regular release does not allow skipped SPZ tests';;
   publish) [[ $# == 1 && $1 == --acceptance-verified ]] || fail 'Complete docs/RELEASE-CHECK.md and explicitly attest acceptance';;
   *) fail 'Unknown mode';;
 esac
 [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$(pwd -P)" ]] || fail 'Run from repository root'
+if [[ $mode == doctor ]]; then exec "$python" tools/release-env.py; fi
+if [[ $mode == bootstrap ]]; then
+  "$python" tools/release-env.py --host-only
+  if [[ -z ${PYTHON:-} ]]; then
+    if [[ ! -x .release-venv/bin/python ]]; then "$python" -m venv .release-venv; fi
+    python=.release-venv/bin/python
+  fi
+  "$python" -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else "PYTHON must point to a virtual environment")'
+  # Changing the test environment invalidates any prior preparation.
+  rm -f "$state" "$state.tmp"
+  # Use the same shared-zstd adapter as the Docker builds. No system installs.
+  CMAKE_ARGS="-Dzstd_DIR=\"$(pwd)/tools/cmake/zstd\" -DSPZ_BUILD_TOOLS=OFF" \
+    "$python" -m pip install -r requirements-dev.txt -r requirements-mcp.txt -r requirements-convert.txt
+  exec "$python" tools/release-env.py
+fi
 check_origin(){
   "$python" - <<'PY'
 import re, subprocess, sys
@@ -60,16 +81,25 @@ check_tree
 head=$(git rev-parse HEAD)
 if [[ $mode == prepare ]]; then
   mkdir -p test-logs; rm -f "$state" "$state.tmp"
-  "$python" tools/check-release.py encoder "$@"
-  (cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund && npm test) | tee test-logs/release-web-tests.log
-  "$python" web-viewer/install.py
-  "$python" -m pytest -q tests web-viewer/tests/test_serve.py --junitxml=test-logs/release-tests.xml | tee test-logs/release-python-tests.log
-  "$python" tools/check-release.py tests "$@"
-  "$python" tools/test-mcp-sdk.py | tee test-logs/release-mcp-sdk.log
-  "$python" tools/test-mcp-sdk.py --embedded | tee test-logs/release-mcp-embedded.log
-  make examples-check PYTHON="$python"
-  dotnet build examples/csharp
-  "$python" tools/test-rest-examples.py --csharp | tee test-logs/release-examples.log
+  stage(){
+    local label=$1; shift
+    printf '\n=== %s ===\n' "$label"
+    if ! "$@" 2>&1 | tee "test-logs/release-$label.log"; then
+      fail "Stage $label failed; see test-logs/release-$label.log; fix and rerun prepare"
+    fi
+  }
+  web_tests(){ (cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund && npm test); }
+  stage prerequisites "$python" tools/release-env.py
+  stage encoder "$python" tools/check-release.py encoder
+  stage examples-build make examples-check PYTHON="$python"
+  stage csharp-build dotnet build examples/csharp
+  stage web-tests web_tests
+  stage viewer-build "$python" web-viewer/install.py
+  stage python-tests "$python" -m pytest -q tests web-viewer/tests/test_serve.py --junitxml=test-logs/release-tests.xml
+  stage test-summary "$python" tools/check-release.py tests
+  stage mcp-sdk "$python" tools/test-mcp-sdk.py
+  stage mcp-embedded "$python" tools/test-mcp-sdk.py --embedded
+  stage examples "$python" tools/test-rest-examples.py --csharp
   check_tree
   [[ $(git rev-parse HEAD) == "$head" ]] || fail 'HEAD changed during prepare'
   printf '%s\n' "$head" > "$state.tmp"; mv "$state.tmp" "$state"

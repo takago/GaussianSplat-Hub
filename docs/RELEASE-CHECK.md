@@ -4,18 +4,24 @@ Regular release `v0.6.0` (promotion of the reviewed dev3). Do not publish before
 
 ## Local checks (artemis or another development host)
 
+On a new Debian/Ubuntu/Mint development host, install the system prerequisites once:
+
 ```bash
-python3 -m venv .mcp-venv
-.mcp-venv/bin/python -m pip install -r requirements-dev.txt -r requirements-mcp.txt
-.mcp-venv/bin/python tools/test-mcp-sdk.py
-.mcp-venv/bin/python tools/test-mcp-sdk.py --embedded
-make examples-check PYTHON=.mcp-venv/bin/python
-# C# requires .NET 10 SDK.
-dotnet build examples/csharp
-PYTHON=.mcp-venv/bin/python bash publish.sh prepare
+sudo apt update
+sudo apt install git python3-venv python3-dev build-essential pkg-config libcurl4-openssl-dev cmake ninja-build zlib1g-dev libzstd-dev libzstd1 curl
 ```
 
-Install the pinned encoder (`requirements-convert.txt`, see DEVELOPMENT.md) before `prepare`; no skip exception is allowed. Review the exact commit and full regression results. The CPU suite tests substitute SDK dispatch as well; it does not replace the official SDK test. Run `python tools/test-rest-examples.py --csharp` after building examples, with disposable mock services.
+Install Node.js 22+, the .NET 10 SDK and GitHub CLI separately; ensure they are on PATH. Python 3.12/3.13 is recommended. Use `gh auth login` if needed before publishing.
+
+```bash
+bash publish.sh doctor     # reports missing prerequisites together; may fail before bootstrap
+bash publish.sh bootstrap  # isolated .release-venv, all Python requirements including pinned SPZ
+bash publish.sh prepare    # complete build and regression; never pushes
+```
+
+The release script automatically uses `.release-venv/bin/python` when present. To reuse an existing virtual environment, explicitly use `PYTHON=.mcp-venv/bin/python` for each command. Bootstrap never runs sudo or installs packages into system Python. The release environment and generated files are ignored by Git and Docker.
+
+`prepare` checks prerequisites first and runs the C++/C# builds before the longer tests; failure names the stage and its `test-logs/release-*.log`. Fix the cause and rerun prepare. All checks still run, including the pinned SPZ encoder, official MCP SDK, Viewer and the REST examples with disposable mock services. No skipped tests are accepted. The CPU suite does not replace deployment acceptance. Review the exact commit and full regression results.
 
 ## Deployment acceptance (michael or isolated equivalent)
 
@@ -29,8 +35,8 @@ No automated tests can prove all GPU, TLS and browser environments. Do not claim
 ## Publish (only after the above checks)
 
 ```bash
-PYTHON=.mcp-venv/bin/python bash publish.sh --check-origin
-PYTHON=.mcp-venv/bin/python bash publish.sh publish --acceptance-verified
+bash publish.sh --check-origin
+bash publish.sh publish --acceptance-verified
 ```
 
 This creates an ordinary GitHub release, not a prerelease. It verifies the prepared commit, original repository identity, published baseline and fast-forward history. It never force-pushes or overwrites an existing tag/release.

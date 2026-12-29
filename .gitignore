@@ -46,3 +46,5 @@ __pycache__/
 /examples/cpp/hub-example
 /examples/csharp/bin/
 /examples/csharp/obj/
+
+/.release-venv/

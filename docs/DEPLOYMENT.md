@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.5.1-preview1 — Docker deployment / 導入・運用
+# GaussianSplat-Hub v0.6.0-dev1 — Docker deployment / 導入・運用
 
 This is a source-only preview. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Existing REST/Generator API, database schema, signatures and formats are unchanged. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 

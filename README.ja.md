@@ -1,4 +1,7 @@
-# GaussianSplat-Hub v0.5.1-preview1
+# GaussianSplat-Hub v0.6.0-dev1
+
+**v0.6.0-dev1（開発版）**：REST APIのOpenAPI仕様を整備し，curl・Python・C#・JavaScript・C++の[サンプル](examples/README.md)と，独立した[MCPアダプター](docs/MCP.md)を追加しました．既存のREST API，DB，生成処理，4サービスのDocker構成は変更していません．MCP SDKと実機通信の確認は未完了です．専用のC# SDKは追加しません．
+
 
 
 SPZ・Gaussian GLBの登録，蓄積，検索，署名付き配信を行うCPUベースのサーバです．GaussianSplat-DotNet v0.1.9をモデル形式の互換性基準とし，v0.2.2のViewerと連携します．

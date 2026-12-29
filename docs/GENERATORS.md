@@ -1,4 +1,4 @@
-# Optional generator services (GaussianSplat-Hub v0.5.1-preview1)
+# Optional generator services (GaussianSplat-Hub v0.6.0-dev1)
 
 For the new local operator CLI see [DEPLOYMENT.md](DEPLOYMENT.md). The manual recipes below remain supported.
 

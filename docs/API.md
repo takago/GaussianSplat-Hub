@@ -1,5 +1,7 @@
 # API v1
 
+OpenAPI 3.1 is available from `/openapi.json` (interactive `/docs`). v0.6.0-dev1 adds stable operation IDs, tags, response schemas and error documentation without changing the runtime request/response contract. See [language examples](../examples/README.md) and [MCP](MCP.md). OpenAPI is a documentation layer, not a new response validator. For text-only jobs, either `application/x-www-form-urlencoded` or `multipart/form-data` works; image jobs must use multipart. Refresh/cancel POSTs require a body with Content-Length; send `{}` as JSON.
+
 Bearer authentication for all content routes by default. `/health` and the management HTML are public. With `GS_PUBLIC_READ=1`, content GET routes under `/v1` can be anonymous (generation and service management always require administrator authentication), while upload/delete always need the API key. Errors use HTTP status codes with a `detail` field. Clients must handle 401, 404, 413, 415, 422, 503 and transport errors.
 
 | Method | Path | Meaning |

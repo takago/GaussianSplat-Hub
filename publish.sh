@@ -2,8 +2,8 @@
 # Publish a reviewed source-only preview; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.5.1-preview1
-base=1b78bb0a86582ac170a1ffc5e805c55d34b7eac6
+tag=v0.6.0-dev1
+base=9188384ca1722e9dfe6a45488df1149aae67c068
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 fail(){ printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -11,19 +11,17 @@ mode=${1:-help}
 case "$mode" in help|--help|-h) cat <<'HELP'
 bash publish.sh --check-origin
 bash publish.sh prepare [--allow-missing-spz]
-bash publish.sh publish --maintenance-verified --accept-preview-limitations
+publish: disabled for development builds.
 prepare: local source/test checks; never pushes. Use --allow-missing-spz only
          for the source preview if the official encoder is not installed.
-publish: acknowledge operator-reported Hub maintenance checks and remaining limitations;
-         fast-forward main and create a new preview tag atomically, then a
-         GitHub pre-release. See docs/RELEASE-CHECK.md for manual checks.
+publish: disabled until MCP SDK and Docker acceptance and a reviewed preview.
 HELP
 exit 0;; esac
 shift
 case "$mode" in
   --check-origin) [[ $# == 0 ]] || fail 'Unexpected arguments';;
   prepare) [[ $# == 0 || ($# == 1 && $1 == --allow-missing-spz) ]] || fail 'Unexpected arguments';;
-  publish) [[ $# == 2 && $1 == --maintenance-verified && $2 == --accept-preview-limitations ]] || fail 'Confirm Hub maintenance checks and preview limitations';;
+  publish) fail 'Development build: publication disabled';;
   *) fail 'Unknown mode';;
 esac
 [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$(pwd -P)" ]] || fail 'Run from repository root'
@@ -79,8 +77,8 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Preview tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.5.0-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.5.0-preview1 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.5.0-preview1'
+[[ $(git rev-parse 'v0.5.1-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.5.1-preview1 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.5.1-preview1'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

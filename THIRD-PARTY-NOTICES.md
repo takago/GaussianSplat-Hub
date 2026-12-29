@@ -13,3 +13,7 @@ Optional experimental UniSHARP worker: upstream source and checkpoint are CC BY-
 ## Browser Viewer
 
 Three.js 0.188.0 (MIT, https://github.com/mrdoob/three.js) is installed with npm, not bundled in this source release. The local build copies the upstream LICENSE and source notices, including its Zstandard decoder; the wrapper is adapted to decode embedded WASM without a data URL fetch. Preserve these notices in binary/static distributions. GaussianArt v0.1.0 is an independent MIT project; its source, fonts and model weights are not redistributed here.
+
+### Optional MCP adapter
+
+MCP Python SDK (`mcp==2.4.1`, MIT, https://github.com/modelcontextprotocol/python-sdk) is installed separately with its dependencies from PyPI, not bundled in the Hub runtime or source distribution. The REST C++ example links to system libcurl; other examples use standard runtime libraries. Review dependency notices for any distributed container.

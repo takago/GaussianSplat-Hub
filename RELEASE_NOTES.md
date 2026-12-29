@@ -1,3 +1,16 @@
+# GaussianSplat-Hub v0.6.0-dev1 (development, not a release)
+
+Based on published v0.5.1-preview1 (`9188384ca1722e9dfe6a45488df1149aae67c068`).
+
+- Stable OpenAPI operation IDs, response schemas, error documentation and auth descriptions. No existing REST route, response, DB schema, signing or generation algorithm changed.
+- REST examples for curl, Python, C#, JavaScript and C++; no dedicated SDK. C++ focuses on JSON operations; other examples include hash/size checked downloads (JWS trust is separate).
+- Optional independent `hub_mcp` adapter: official pinned MCP SDK, stdio / private Streamable HTTP, separate keys, generation disabled by default, bounded inputs/outputs, no arbitrary paths/URLs or administrator deletion tools. MCP returns content references, not large binary data.
+- MCP has a separate Compose project and does not alter existing four-service management. No new runtime dependency in Hub or GPU images.
+- Development checks: 314 Python tests passed, four known SPZ-dependent skips; 27 JavaScript tests passed; live loopback smoke passed for Python, curl, Node, C++ and the MCP REST adapter using a mock image generator. This is not actual GPU inference or an MCP protocol handshake.
+- SDK handshake, Docker/real GPU acceptance, .NET compilation and isolated backup restore remain pending. Do not publish a dev tag; see docs/MCP.md and docs/RELEASE-CHECK.md.
+
+---
+
 # GaussianSplat-Hub v0.5.1-preview1
 
 Source-only preview based on v0.5.0-preview1 (`1b78bb0a86582ac170a1ffc5e805c55d34b7eac6`). Host-side maintenance refactoring; no delivery/Generator API, database schema, SPZ/GLB validation or inference algorithm changes.

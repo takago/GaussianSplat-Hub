@@ -33,3 +33,7 @@ Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` in web-viewer;
 Run `python -m pytest -q tests/test_deploy.py tests/test_maintenance.py tests/test_art_llm.py` for the focused maintenance suite. Its Docker orchestration tests use mocks; the actual SQLite/archive integrity tests use local fixtures. Do not confuse these with Docker/GPU acceptance.
 
 Server, generator API and browser logic remain unchanged except for version strings. Broad refactoring of job dispatch, Viewer and model dependencies is intentionally deferred to avoid coupling it with deployment/recovery changes. Historical design documents remain for reproducibility.
+
+## REST examples and optional MCP
+
+See [examples](../examples/README.md) and [MCP](MCP.md). `server/api_docs.py` documents the existing wire contract without response filtering; `hub_mcp` uses only HTTP and is not imported by the Hub. Run `python -m pytest -q tests/test_api_docs.py tests/test_mcp_adapter.py`; actual SDK tests are separate in `tools/test-mcp-sdk.py`.

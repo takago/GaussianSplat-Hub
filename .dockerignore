@@ -45,3 +45,8 @@ server/web/viewer-dist
 *.log
 
 .cli-venv
+
+.mcp-venv
+examples/csharp/bin
+examples/csharp/obj
+examples/cpp/hub-example

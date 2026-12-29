@@ -1,0 +1,27 @@
+# Optional private MCP service. No catalogue data, GPU, or Docker socket.
+name: gaussiansplat-mcp
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: hub_mcp/Dockerfile
+    env_file:
+      - .env.mcp
+    ports:
+      - "127.0.0.1:${GS_MCP_PORT:-27751}:27751"
+    networks:
+      - hub_local
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 128
+networks:
+  hub_local:
+    name: gaussiansplat-hub-local
+    external: true

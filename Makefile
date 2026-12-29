@@ -22,3 +22,12 @@ gaussianart-image:
 	bash tools/build-gaussianart-image.sh "$(ART_ROOT)"
 gaussianart-test:
 	$(PYTHON) -m pytest -q tests/test_gaussianart.py tests/test_gaussianart_v013.py tests/test_gaussianart_v015.py
+
+.PHONY: examples-check mcp-test
+examples-check:
+	$(PYTHON) -m py_compile examples/python/hub.py
+	bash -n examples/curl/hub.sh
+	node --check examples/javascript/hub.mjs
+	$(CXX) -std=c++17 -Wall -Wextra examples/cpp/hub.cpp $$(pkg-config --cflags --libs libcurl) -o examples/cpp/hub-example
+mcp-test:
+	$(PYTHON) tools/test-mcp-sdk.py

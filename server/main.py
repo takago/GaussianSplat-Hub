@@ -15,6 +15,7 @@ from .signing import Signer
 from .jobs import install_jobs
 from .http_util import BodyLimit, copy_upload
 from .web_viewer import install_web_viewer
+from .api_docs import install_api_docs
 from .content_edit import ensure_unique, validate_name, asset_path, install_content_edit
 
 WEB=Path(__file__).parent/'web'/'index.html'
@@ -159,4 +160,5 @@ def create_app(config=None):
         with lock,closing(connect()) as c:
             row_for(c,kind,id);c.execute('DELETE FROM contents WHERE id=?',(str(id),));c.commit();shutil.rmtree(store/str(id),ignore_errors=True)
         return {'deleted':str(id)}
+    install_api_docs(app, public_read=cfg.public_read)
     return app

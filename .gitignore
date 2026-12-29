@@ -41,3 +41,9 @@ __pycache__/
 /.hub/
 
 /.cli-venv/
+
+!.env.mcp.example
+/.mcp-venv/
+/examples/cpp/hub-example
+/examples/csharp/bin/
+/examples/csharp/obj/

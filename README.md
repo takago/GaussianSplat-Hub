@@ -1,4 +1,7 @@
-# GaussianSplat-Hub v0.5.1-preview1
+# GaussianSplat-Hub v0.6.0-dev1
+
+**Development v0.6.0-dev1:** language-neutral REST API documentation and examples (curl, Python, C#, JavaScript, C++), plus an independent opt-in MCP adapter. See [REST examples](examples/README.md), [API contract](docs/API.md) and [MCP setup](docs/MCP.md). Existing REST wire format, database and four-service Compose configuration are unchanged. SDK/HTTP transport and Docker acceptance are still pending. This is not a public preview.
+
 
 
 A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).

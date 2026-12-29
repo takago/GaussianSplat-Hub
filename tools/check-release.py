@@ -109,6 +109,7 @@ EXPECTED.add('tools/test-rest-examples.py')
 EXPECTED -= {'hub_mcp/Dockerfile','compose.mcp.yaml','.env.mcp.example'}
 EXPECTED |= {'server/mcp_integration.py','tools/deploy_mcp.py','tests/test_embedded_mcp.py'}
 EXPECTED |= {'tools/mcp-tester.py','tests/test_release_readiness.py','tools/release-env.py','tests/test_release_env.py'}
+EXPECTED |= {'server/ai_services.py','server/ai_schema.py','tests/test_ai_services.py','docs/AI-SERVICES.md'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -132,7 +133,7 @@ def tree():
 
 
 def version():
-    expected = '0.6.1'
+    expected = '0.7.0'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())
@@ -157,8 +158,8 @@ def encoder(allow_missing):
 
 def tests(allow_missing, path=Path('test-logs/release-tests.xml')):
     cases = list(ET.parse(path).getroot().iter('testcase'))
-    if len(cases) < 343 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
-        raise SystemExit('Release requires all 343+ cases collected, no failures/errors')
+    if len(cases) < 391 or any(c.find(x) is not None for c in cases for x in ('failure', 'error')):
+        raise SystemExit('Release requires all 391+ cases collected, no failures/errors')
     skipped = {(c.get('classname'), c.get('name')) for c in cases if c.find('skipped') is not None}
     if skipped and (not allow_missing or importlib.util.find_spec('spz') is not None or skipped != OPTIONAL):
         raise SystemExit(f'Unexpected skipped tests: {sorted(skipped)}')

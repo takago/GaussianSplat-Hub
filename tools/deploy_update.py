@@ -15,15 +15,13 @@ from . import deploy_backup as backup, deploy_release as release, deploy_state a
 
 
 # No credentials or catalogue contents are printed, even on SQL failure.
-DB_PROBE = '''import hashlib,json,sqlite3
+DB_PROBE = (Path(__file__).resolve().parents[1]/'server'/'ai_schema.py').read_text()+'''
 from pathlib import Path
 c=sqlite3.connect('file:/data/catalog.sqlite3?mode=ro',uri=True,timeout=10)
 c.execute('PRAGMA query_only=ON')
 c.execute('BEGIN')
 active=c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running') OR cleanup<>0").fetchone()[0]
-h=hashlib.sha256()
-for query in ("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name", "SELECT * FROM contents ORDER BY id", "SELECT * FROM jobs ORDER BY id", "SELECT * FROM generation_services ORDER BY id"):
-    for row in c.execute(query):h.update(json.dumps(row,ensure_ascii=True,separators=(',',':')).encode()+b'\\n')
+h=hashlib.sha256(normalized_db_hash(c).encode())
 p=Path('/data/signing-key.pem')
 if p.is_file():h.update(hashlib.sha256(p.read_bytes()).digest())
 print(json.dumps({'active':active,'fingerprint':h.hexdigest()}))
@@ -231,7 +229,7 @@ def unchanged_data(d,project,j):
     if meta['volume']!=volume:raise d.DeployError('Backup volume mismatch')
     with tempfile.TemporaryDirectory(prefix='compare-',dir=d.STATE) as tmp:
         p=Path(tmp)/'data.tar.gz';backup.capture_data(d,volume,j['old_image'],p)
-        return backup.verify_data(p)[0]==backup.verify_data(path/'data.tar.gz')[0]
+        return backup.same_catalogue(p,path/'data.tar.gz')
 
 
 def update(d,name,target,apply,ack,local):

@@ -260,3 +260,15 @@ def test_preview_version_and_fresh_schema(tmp_path):
     assert not {'lease', 'lease_until'} & columns
     assert {'service_id', 'remote_accepted', 'cleanup'} <= columns
     assert c.get('/v1/generators', headers=AUTH).json() == {'enabled': False, 'items': []}
+
+
+def test_edit_registered_generator(core):
+    _,c=core;s=new_service(c).json();sid=s['id'];path='/v1/services/'+sid
+    draft={'name':'updated','url':s['url'],'allow_http':s['allow_http']}
+    assert c.post(path+'/settings',json=draft).status_code==401
+    r=c.post(path+'/settings',headers=AUTH,json=draft);assert r.status_code==200,r.text
+    assert r.json()['id']==sid and r.json()['name']=='updated' and TOKEN not in r.text
+    assert c.post(path+'/settings',headers=AUTH,json=draft|{'url':'http://127.0.0.1:9999'}).status_code==422
+    jid=submit(c,sid).json()['id'];assert c.post(path+'/settings',headers=AUTH,json=draft).status_code==409
+    cancel(c,jid);assert c.post(path+'/settings',headers=AUTH,json=draft).status_code==200
+    assert job(c,jid)['service_id']==sid

@@ -13,6 +13,7 @@ def test_all_missing_host_tools_reported(monkeypatch):
     assert any('pkg-config' in e for e in errors)
     assert any('dotnet' in e for e in errors)
     assert any('node' in e for e in errors)
+    assert any('openssl' in e for e in errors)
     assert any('C++ compiler' in e for e in errors)
 
 

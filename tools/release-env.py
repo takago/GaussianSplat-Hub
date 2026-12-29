@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APT = 'sudo apt install git python3-venv python3-dev build-essential pkg-config libcurl4-openssl-dev cmake ninja-build zlib1g-dev libzstd-dev libzstd1 curl'
+APT = 'sudo apt install git python3-venv python3-dev build-essential pkg-config libcurl4-openssl-dev cmake ninja-build zlib1g-dev libzstd-dev libzstd1 curl openssl'
 
 
 def run(args):
@@ -25,7 +25,7 @@ def host_problems():
     errors = []
     if sys.version_info < (3, 11):
         errors.append('Python >= 3.11 required (3.12/3.13 recommended).')
-    for cmd in ('git', 'make', 'curl', 'pkg-config', 'cmake', 'node', 'npm', 'dotnet'):
+    for cmd in ('git', 'make', 'curl', 'pkg-config', 'cmake', 'node', 'npm', 'dotnet', 'openssl'):
         if not shutil.which(cmd):
             errors.append(f'Missing command: {cmd}')
     import os

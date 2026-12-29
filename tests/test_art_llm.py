@@ -120,3 +120,35 @@ def install_fake_art(monkeypatch,*,response=None,error=None,offline=False):
             return response
     planner.LLMConfig=Config;planner.OpenAIPlanner=Planner;planner.PlannerError=PlannerError
     for name,module in [('gaussianart',package),('gaussianart.settings',settings),('gaussianart.planner',planner)]:monkeypatch.setitem(sys.modules,name,module)
+
+
+def test_sync_hub_ai_assignment(managed,monkeypatch,capsys):
+    from tools import deploy_art, deploy_update
+    import json
+    path,_=managed;calls=[]
+    monkeypatch.setattr(d,'project_for',lambda n:n)
+    monkeypatch.setattr(deploy_update,'owned',lambda *a:('hub-cid',{}))
+    monkeypatch.setattr(deploy_update,'hub_probe',lambda *a:calls.append('idle'))
+    record={'kind':'llm','base_url':'https://llm.example/v1','model':'model','api_key':'private-llm-key','allow_http':0,'timeout_seconds':90,'reasoning_effort':'medium'}
+    monkeypatch.setattr(d,'docker',lambda *a,**kw:json.dumps(record).encode())
+    monkeypatch.setattr(d,'test_art_llm',lambda *a,**kw:calls.append('test'))
+    monkeypatch.setattr(d,'compose',lambda *a,**kw:calls.append('recreate'))
+    monkeypatch.setattr(d,'ready',lambda *a:calls.append('ready'))
+    with pytest.raises(d.DeployError,match='ack-stop'):deploy_art.sync_ai(d,'art',False)
+    assert deploy_art.sync_ai(d,'art',True)
+    assert calls==['idle','test','recreate','ready'];assert 'GS_ART_LLM_TIMEOUT=\'90\'' in path.read_text()
+    assert 'private-llm-key' not in capsys.readouterr().out
+    assert 'GS_ART_LLM_CA_FILE=/custom/ca.pem' in path.read_text()
+    assert "GS_ART_LLM_REASONING_EFFORT='medium'" in path.read_text()
+
+
+def test_sync_insecure_https_rejected(managed,monkeypatch):
+    from tools import deploy_art, deploy_update
+    import json
+    path,_=managed;old=path.read_text()
+    monkeypatch.setattr(d,'project_for',lambda n:n)
+    monkeypatch.setattr(deploy_update,'owned',lambda *a:('hub-cid',{}))
+    monkeypatch.setattr(deploy_update,'hub_probe',lambda *a:None)
+    monkeypatch.setattr(d,'docker',lambda *a,**kw:json.dumps({'kind':'llm','base_url':'https://llm.example/v1','verify_tls':False}).encode())
+    with pytest.raises(d.DeployError,match='requires TLS certificate verification'):deploy_art.sync_ai(d,'art',True)
+    assert path.read_text()==old

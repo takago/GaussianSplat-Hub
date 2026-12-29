@@ -1,6 +1,6 @@
 # GaussianArt integration (v0.4.0-preview1)
 
-GaussianArt is an independent CPU generator, at the same layer as Idol and UniSHARP. The catalogue does not run LLM requests or contain GaussianArt's implementation. Recommended upstream: [GaussianArt v0.1.5](https://github.com/takago/GaussianArt/tree/v0.1.5) (`47cf4455b21c6e8d6fdb554bd2bfcc08ec1adb56`). Its Generation API implementation is identical to v0.1.4; v0.1.5 adds host CA trust to Docker deployment.
+GaussianArt is an independent CPU generator, at the same layer as Idol and UniSHARP. The catalogue does not contain GaussianArt's implementation. Since v0.7.0 it can manage a shared external LLM connection and optionally refine image prompts; the Art planner remains independent. See [AI service assignment and sync](AI-SERVICES.md). Recommended upstream: [GaussianArt v0.1.5](https://github.com/takago/GaussianArt/tree/v0.1.5) (`47cf4455b21c6e8d6fdb554bd2bfcc08ec1adb56`). Its Generation API implementation is identical to v0.1.4; v0.1.5 adds host CA trust to Docker deployment.
 
 ## Deploy on the generator host
 

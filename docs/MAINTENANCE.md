@@ -1,4 +1,4 @@
-# 運用管理 / Maintenance (v0.6.1)
+# 運用管理 / Maintenance (v0.7.0)
 
 本版は既存の管理対象 Docker 構成に対する運用管理機能を提供します．v0.5.1-dev1でHub単独更新・ロールバックを実機確認済みですが，生成サービス更新と障害時復旧は実機未検証です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．各環境で隔離試験を行ってから適用してください．
 
@@ -11,7 +11,7 @@ bash manage.sh status
 bash manage.sh version
 bash manage.sh check-update
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.6.1
+bash manage.sh update server --target v0.7.0
 ```
 
 - `version` は管理ソースのバージョンと Git HEAD，Docker コンテナの実際のイメージ ID，判明したバージョンを区別します．旧イメージで確認できない情報は `unknown` と表示します．GaussianArt の上流タグは Hub と別です．
@@ -24,10 +24,12 @@ bash manage.sh update server --target v0.6.1
 
 ```sh
 # 公開済みタグがあるときのみ（公開後）
-bash manage.sh update server --target v0.6.1
+bash manage.sh update server --target v0.7.0
 # 確認・バックアップ・個別更新の適用
-bash manage.sh update server --target v0.6.1 --apply --ack-stop
+bash manage.sh update server --target v0.7.0 --apply --ack-stop
 ```
+
+管理ソースが旧版の場合は，新しい管理ソースに切り替えてから更新します．未コミット変更や中断中のGit操作がないことを確認して，既存の導入ディレクトリで `git fetch origin tag v0.7.0` と `git switch --detach v0.7.0` を実行してください．旧開発ブランチは維持されます．設定やボリュームは削除しません．
 
 開発版を試す場合は，内容をレビュー・コミットした上で明示的にローカルタグを作成します．この方法は公開リリースの検証を省略するため，本番無人更新には利用しないでください．
 
@@ -36,6 +38,10 @@ git tag v0.6.0-dev3  # レビュー・試験済みの HEAD のみ
 bash manage.sh update server --target v0.6.0-dev3 --local-tag
 bash manage.sh update server --target v0.6.0-dev3 --local-tag --apply --ack-stop
 ```
+
+### 開発版のパッチ適用 / Safe development patch application
+
+管理ソースと稼働イメージは別の版になり得ます．開発パッチの基準は稼働版ではなく，Git上の指定されたコミットです．`git status` と `git log -1 --oneline` を確認し，`git am` が中断している場合は内容を確認して `git am --abort` で取り消します．公開版から分岐する場合は `git fetch origin tag v0.6.1` と `git switch -c dev/NEW v0.6.1` を使用し，古い開発ブランチを無理にfast-forwardしません．追加パッチは指定された直前の開発版から適用します．`git am --no-3way PATCH && python3 tools/check-release.py tree && python3 tools/check-release.py version && git tag NEW` のように連結し，失敗したら後続処理を実行しないでください．既存ブランチ・タグは勝手に上書きせず，状態を確認してください．この操作では稼働イメージは更新されません．
 
 Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名に置き換えます．既存 GPU 依存関係やキャッシュは維持しますが，新しいビルドにはディスク容量とネットワーク接続が必要です．候補イメージで小規模な CUDA/BF16 試験を行いますが，GPU推論の受入試験は自動では行いません．GaussianArt は独立リポジトリの固定リビジョンを使用します．同一リビジョンなら更新不要として終了し，変更があれば本版では上流更新・ライセンス・互換性の個別レビューを要求します．
 
@@ -63,7 +69,7 @@ bash manage.sh rollback server
 bash manage.sh rollback server --apply --ack-stop
 ```
 
-直近の更新記録のみが対象です．実際のコンテナ，イメージ ID，プロジェクト，設定が記録と異なる場合は拒否します．Hub のデータアーカイブ内の全ファイルが旧バックアップと一致しない場合も拒否します（SQLite の物理ファイル・WAL等の差分でも拒否されることがあります）．これは誤って新しい作品やデータベースを失うことを避けるための保守的な条件です．データは上書きしません．
+直近の更新記録のみが対象です．実際のコンテナ，イメージ ID，プロジェクト，設定が記録と異なる場合は拒否します．Hub のデータアーカイブ内の非DBファイルや，既知の追加スキーマだけを正規化したDBの論理内容が旧バックアップと一致しない場合も拒否します．これは誤って新しい作品やデータベースを失うことを避けるための保守的な条件です．データは上書きしません．
 
 `recovery-required` の場合は `.hub/update-SERVICE.json`，`manage.sh status`，`manage.sh logs SERVICE`，バックアップを確認します．むやみに `setup.sh` や `restart` を繰り返さないでください．復旧できない場合は対象を停止したまま，隔離環境でバックアップを検証し，互換性を確認してから手動復旧します．[バックアップと復元](BACKUP-RESTORE.md)を参照してください．
 
@@ -76,3 +82,7 @@ bash manage.sh rollback server --apply --ack-stop
 5. 隔離環境でビルド失敗・起動失敗・管理コマンド中断・復旧のテストを行う．本番環境で故意の障害注入はしない．
 
 以前のイメージにWebUI権限不具合が残っている場合，旧イメージの復帰自体は成功しても新しい正常性確認に失敗することがあります．`recovery-required` のまま保留し，実行中のイメージとログを確認してください．応急処置はコンテナ再作成で失われます．本版はアプリケーションのソース・静的ファイルの権限のみ正規化し，永続ボリュームや秘密情報の権限は変更しません．
+
+## AI schema migration (v0.7.0)
+
+Use the new manager source for the update. Additive AI tables and nullable job fields are normalized on a read-only snapshot when comparing catalogue fingerprints. Automatic rollback compares all non-DB files and the complete logical database after the known migration, and refuses if data or AI settings have changed. See [AI services](AI-SERVICES.md#update-and-rollback).

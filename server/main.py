@@ -13,6 +13,7 @@ from .config import Config
 from .formats import inspect_spz,inspect_glb,inspect_camera,FormatError,MAX_GLB,MAX_SPZ
 from .signing import Signer
 from .jobs import install_jobs
+from .ai_services import install_ai_services
 from .http_util import BodyLimit, copy_upload
 from .web_viewer import install_web_viewer
 from .api_docs import install_api_docs
@@ -90,7 +91,7 @@ def create_app(config=None):
     @app.get('/health')
     def health():return {'status':'ok','version':__version__}
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
-    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__).replace('@@MCP_MODE@@', ('生成可能' if cfg.mcp_enable_generation else '読み取り') if cfg.mcp_enabled else '無効'),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__).replace('@@MCP_MODE@@', ('生成可能' if cfg.mcp_enable_generation else '読み取り') if cfg.mcp_enabled else '無効'),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
     def info():return {'version':__version__,'viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])
@@ -99,6 +100,7 @@ def create_app(config=None):
         return {'alg':'ES256','kid':signer.kid,'public_key_pem':signer.pem,'trust_note':'Verify fingerprint through a trusted channel before use.'}
     install_web_viewer(app)
     install_content_edit(app,connect=connect,authorize=authorize,row_for=row_for,lock=lock,stage=stage,store=store,signer=signer,describe=describe,thumbnail_upload=thumbnail_upload)
+    install_ai_services(app,cfg,connect,authorize)
     install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish)
     @app.get('/v1/{kind}',dependencies=[Depends(read_authorize)])
     def listing(kind:str,q:str=Query('',max_length=200),limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0,le=1000000)):

@@ -1,3 +1,21 @@
+# GaussianSplat-Hub v0.7.0
+
+Regular release based on v0.6.1. Generate 3D Gaussian Splatting content from text as well as images, using external OpenAI-compatible AI services and the existing independent 3DGS generators.
+
+## Highlights
+
+- External AI registry: LLM, ordinary image and panorama services; role assignment, in-place editing, model listing and actual inference probes, per-LLM reasoning effort, per-provider TLS policy (verification on by default), sanitized error diagnostics.
+- Text-to-Object (image API → Idol) and Text-to-Scene (ERP panorama API → UniSHARP): durable jobs, optional LLM prompt rewriting, intermediate image retrieval, signed catalogue publication and REST/MCP integration. No automatic repeat of uncertain paid requests.
+- AI Test: standalone LLM and image tests without catalogue entries; full text-to-3DGS with existing registered jobs, intermediate image and prompt. Separate generator and external AI pages, image file/paste/webcam preview, inline billing notice, refreshed model discovery, TAKAGO_LAB. attribution.
+- Explicit synchronization of registered LLM settings to managed GaussianArt. Existing Art settings remain untouched until sync.
+- Shared provider image validation and interactive probe lifecycle/error handling; sanitized CA trust initialization errors; release prerequisite diagnostics and reorganized English/Japanese documentation.
+
+## Compatibility and known limits
+
+Existing REST/MCP operations, image-to-3DGS, GaussianArt, SPZ/GLB and signing remain supported. The registry and job schema additions are additive; use the new manager source for upgrades and keep verified private backups. The base Compose definitions, data volumes and generator images are unchanged. Do not force rollback after new data has been written. No external AI model is bundled. Optional capabilities remain disabled until configured.
+
+The panorama path is tested with a mock ERP provider; real panorama model and 3D reconstruction quality are not established. GaussianArt v0.1.5 requires TLS verification; sync rejects incompatible settings. Webcams require a secure browser context. Private administrator/MCP interfaces are not a public multi-tenant service. API keys are private but not encrypted at rest by Hub. See [AI services](docs/AI-SERVICES.md), [maintenance](docs/MAINTENANCE.md) and [release verification](docs/RELEASE-CHECK.md). Automated tests do not replace the documented deployment acceptance.
+
 # GaussianSplat-Hub v0.6.1
 
 Regular maintenance release based on v0.6.0. Simplifies release preparation without changing Hub functionality.

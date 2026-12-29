@@ -1,4 +1,4 @@
-# Hub 内蔵 MCP / Embedded private MCP (v0.6.1)
+# Hub 内蔵 MCP / Embedded private MCP (v0.7.0)
 
 MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 
@@ -10,8 +10,8 @@ First update only the Hub image using the usual `manage.sh update server` proced
 
 ```sh
 # Use a published release; see Maintenance for pre-release local-tag testing.
-bash manage.sh update server --target v0.6.1
-bash manage.sh update server --target v0.6.1 --apply --ack-stop
+bash manage.sh update server --target v0.7.0
+bash manage.sh update server --target v0.7.0 --apply --ack-stop
 bash manage.sh version
 # Configure embedded MCP read access (prompts for an existing 64-hex MCP key;
 # Enter generates a random new key; it is not printed).
@@ -114,3 +114,7 @@ Examples below assume the **generate** mode. Set `GS_MCP_HTTP_KEY` via hidden in
 ```
 
 After completion, inspect `result.kind` and `result.id` and open the resulting asset in Contents. Cancellation requires `cancel_job --apply --args '{"job_id":"JOB_UUID","confirm":true}'`. Image input is read on the client, not by the Hub. Tool JSON is printed to the terminal; keep private metadata out of public logs. Generation can consume compute resources or LLM credits.
+
+## Text-to-3DGS (v0.7.0)
+
+`pipeline_capabilities` reports whether AI roles are assigned. Generation mode adds `generate_object_from_text` and `generate_scene_from_text`; see [examples and setup](AI-SERVICES.md#rest-and-mcp). Administration and external credentials are not exposed through MCP.

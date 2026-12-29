@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hub_mcp.client import key, HubError
 
-WRITES = {'submit_text_job', 'submit_image_job', 'cancel_job'}
+WRITES = {'submit_text_job', 'submit_image_job', 'cancel_job','generate_object_from_text','generate_scene_from_text'}
 MAX_IMAGE = 2 * 1024**2
 
 

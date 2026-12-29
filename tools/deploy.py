@@ -635,7 +635,7 @@ def parser():
     s.add_argument('--accept-idol-licenses',action='store_true');s.add_argument('--accept-unisharp-nc',action='store_true')
     s.add_argument('--checkpoint',help='Existing verified UniSHARP checkpoint; otherwise download')
     s.add_argument('--art-root',help='Existing GaussianArt checkout containing pinned tag')
-    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall','version','check-update','update','rollback','verify-backup','config-mcp'))
+    m=sub.add_parser('manage');m.add_argument('action',choices=('status','start','stop','restart','logs','register','backup','port','bind','hide','config','test-llm','uninstall','version','check-update','update','rollback','verify-backup','config-mcp','sync-ai'))
     m.add_argument('services',nargs='*',metavar='SERVICE');m.add_argument('--ack-stop',action='store_true',help='Acknowledge interruption of active jobs for restart/backup')
     m.add_argument('--port',type=port_number,help='New published host port for port action')
     m.add_argument('--bind',help='New IPv4 host address for bind action')
@@ -691,6 +691,7 @@ def main(argv=None):
         # A pending transaction must not be silently overwritten by setup or restart.
         selected=args.services or list(NAMES)
         if selected==['all']:selected=list(NAMES)
+        if args.mode=='manage' and args.action=='sync-ai':selected=list(dict.fromkeys([*selected,'server']))
         if not (args.mode=='manage' and args.action=='stop'):
             for n in selected:
                 if n in NAMES:
@@ -723,7 +724,7 @@ def legacy_main(args):
             if args.bind!='127.0.0.1':print('WARNING: non-loopback HTTP bind; use trusted HTTPS/firewall, private development only')
         elif args.bind is not None:raise DeployError('--bind requires the bind action')
         if args.action=='hide' and (len(names)!=1 or names[0]=='server'):raise DeployError('Choose one local generator to hide')
-        if args.action in ('config','test-llm') and names!=['gaussianart']:raise DeployError('Choose gaussianart for LLM configuration/test')
+        if args.action in ('config','test-llm','sync-ai') and names!=['gaussianart']:raise DeployError('Choose gaussianart for LLM configuration/test')
     if args.mode=='manage' and args.action=='uninstall':
         if STATE.is_symlink():raise DeployError('Invalid state directory')
         preflight()
@@ -767,6 +768,7 @@ def legacy_main(args):
         if args.action=='status':compose(name,project,'ps','--all',name);continue
         if not container_ids(name,project):raise DeployError(f'{name}: no existing container; run setup.sh first')
         if args.action=='config':configure_art(project,ack=args.ack_stop)
+        elif args.action=='sync-ai':deploy_art.sync_ai(sys.modules[__name__],project,args.ack_stop)
         elif args.action=='test-llm':test_art_llm(project)
         elif args.action=='logs':compose(name,project,'logs','-f',name)
         elif args.action=='stop':compose(name,project,'stop',name)

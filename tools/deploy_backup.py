@@ -78,6 +78,20 @@ def verify_data(path):
     return entries,count
 
 
+def same_catalogue(first,second):
+    """Exact assets/config data; allow only logically identical DB after known additive migration."""
+    from server.ai_schema import normalized_db_hash
+    a,_=verify_data(first);b,_=verify_data(second)
+    if a==b:return True
+    names=('catalog.sqlite3','catalog.sqlite3-wal','catalog.sqlite3-shm')
+    if {k:v for k,v in a.items() if k not in names}!={k:v for k,v in b.items() if k not in names}:return False
+    with tempfile.TemporaryDirectory(prefix='hub-db-compare-') as tmp:
+        root=Path(tmp);x=root/'a';y=root/'b';x.mkdir();y.mkdir()
+        files(first,x);files(second,y)
+        with closing(sqlite3.connect(x/'catalog.sqlite3')) as ca, closing(sqlite3.connect(y/'catalog.sqlite3')) as cb:
+            return normalized_db_hash(ca)==normalized_db_hash(cb)
+
+
 def inspect_volume(d,project,cid):
     obj=json.loads(d.docker('container','inspect','--format','{{json .}}',cid,capture=True,quiet=True))
     mounts=[m for m in obj['Mounts'] if m.get('Destination')=='/data']

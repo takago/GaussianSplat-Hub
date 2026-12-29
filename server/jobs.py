@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, closing
 import hmac
 import json
 import logging
+import re
 import shutil
 import tempfile
 import threading
@@ -15,12 +16,15 @@ import uuid
 from pathlib import Path
 import httpx
 from fastapi import Depends, File, Form, HTTPException, UploadFile, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from PIL import Image
 from .formats import inspect_spz, inspect_glb, inspect_camera, FormatError
 from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, CATALOG_MODELS as MODELS, MOCKS,
                                  PHASES, TERMINAL, parameters, validate_image, model_info, art_job_parameters,
                                  TEXT_MODELS, CIRCLE_MODELS, QUALITY_BUDGETS, MAX_ART_RESULT)
+from .ai_services import AIClient, AIError, assigned, validate_generated_image
+from .ai_schema import upgrade as upgrade_ai_schema
 from .generator_client import GeneratorClient, ProtocolError, validate_origin, validate_key, validate_remote_id
 
 LOG=logging.getLogger('gs-dispatch')
@@ -37,6 +41,14 @@ class ServiceRegistration(BaseModel):
     url:str=Field(max_length=512)
     model:str|None=Field(default=None,max_length=32)
     api_key:str=Field(min_length=24,max_length=512)
+    allow_http:bool=False
+    accept_noncommercial:bool=False
+
+
+class ServiceEdit(BaseModel):
+    name:str=Field(min_length=1,max_length=100)
+    url:str=Field(max_length=512)
+    api_key:str|None=Field(default=None,min_length=24,max_length=512,repr=False,json_schema_extra={'writeOnly':True})
     allow_http:bool=False
     accept_noncommercial:bool=False
 
@@ -76,6 +88,9 @@ def initialize_job_schema(c):
               "WHERE service_id IS NULL AND status IN ('queued','running')", (time.time(),))
     if 'lease' in cols:
         c.execute('UPDATE jobs SET lease=NULL WHERE service_id IS NULL')
+    upgrade_ai_schema(c)
+    # A paid image request interrupted by restart cannot be safely retried.
+    c.execute("UPDATE jobs SET status='failed',phase='failed',error='image_submission_uncertain',updated=? WHERE status='queued' AND ai_state='working'",(time.time(),))
     c.commit()
 
 
@@ -90,7 +105,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         for suffix in ('','-wal','-shm'):
             p=cfg.root/('catalog.sqlite3'+suffix)
             if p.exists():p.chmod(0o600)
-    seen={};capabilities={};discovered={};seen_lock=threading.Lock();wake=threading.Event();stop=threading.Event();dispatch_lock=threading.Lock()
+    seen={};capabilities={};discovered={};seen_lock=threading.RLock();wake=threading.Event();stop=threading.Event();dispatch_lock=threading.Lock()
 
     def get(c,id):
         r=c.execute('SELECT * FROM jobs WHERE id=?',(str(id),)).fetchone()
@@ -109,9 +124,11 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 content=c.execute('SELECT kind FROM contents WHERE id=?',(r['id'],)).fetchone()
             result={'id':r['id'],'kind':content['kind'][:-1] if content else MODELS[r['generator']],
                     'format':model_info(r['generator'])['format'],'gaussian_count':r['result_count']}
-        return {'id':r['id'],'service_id':r['service_id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
+        out={'id':r['id'],'service_id':r['service_id'],'generator':r['generator'],'name':r['name'],'parameters':json.loads(r['params']),
                 'status':r['status'],'phase':r['phase'],'created_at':r['created'],'updated_at':r['updated'],'error':r['error'],
                 'result':result}
+        if r['source_prompt'] is not None:out['source']={'prompt':r['source_prompt'],'image_prompt':r['image_prompt'],'image_service_id':r['ai_service_id'],'llm_service_id':r['ai_llm_id'],'image_ready':r['ai_state']=='ready'}
+        return out
     def filter_models(models,accept_noncommercial):
         return {k:v for k,v in models.items() if (cfg.enable_mock or not v['mock']) and (accept_noncommercial or not v['noncommercial'])}
     def allowed_models(r,models):
@@ -123,7 +140,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             if time.monotonic()-last>60:status='unknown'
             available=status=='online' and time.monotonic()-checked<=60
             return {'id':r['id'],'name':r['name'],'url':r['url'],'model':None,'models':list(models.values()) if available else [],
-                    'allow_http':bool(r['allow_http']),'online':status=='online','connection':status,'available':bool(models) and available}
+                    'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),'online':status=='online','connection':status,'available':bool(models) and available}
         with seen_lock:
             status,last=seen.get(r['id'],('unknown',0))
             schema,checked=capabilities.get(r['id'],(None,0))
@@ -132,7 +149,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         capability=model_info(r['model'])
         return {'id':r['id'],'name':r['name'],'url':r['url'],'model':r['model'],'kind':capability['kind'],
                 'input':capability['input'],'format':capability['format'],
-                'mock':capability['mock'],'noncommercial':capability['noncommercial'],'allow_http':bool(r['allow_http']),
+                'mock':capability['mock'],'noncommercial':capability['noncommercial'],'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),
                 'online':status=='online','connection':status,'parameters':schema,
                 'available':capability['input']=='image' or schema is not None}
     def observe(id,status,*,schema=None,models=None):
@@ -142,6 +159,12 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             elif status!='online':discovered.pop(id,None)
             if schema is not None:capabilities[id]=(schema,time.monotonic())
             elif status!='online':capabilities.pop(id,None)
+    def observe_current(s,status,**kwargs):
+        # A concurrent edit must not repopulate capabilities for the old URL.
+        with seen_lock, closing(connect()) as c:
+            current=c.execute('SELECT * FROM generation_services WHERE id=?',(s['id'],)).fetchone()
+            if current is None or dict(current)!=dict(s):return False
+            observe(s['id'],status,**kwargs);return True
     def client(s):return GeneratorClient(s['url'],s['api_key'],bool(s['allow_http']))
     def finish_error(id,code):
         with closing(connect()) as c:
@@ -302,13 +325,61 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     # may generate concurrently; no network I/O inside transaction.
                     r=c.execute("SELECT * FROM jobs WHERE service_id=? AND status='running' ORDER BY created LIMIT 1",(s['id'],)).fetchone()
                     if r is None:
-                        r=c.execute("SELECT * FROM jobs WHERE service_id=? AND status='queued' ORDER BY created,id LIMIT 1",(s['id'],)).fetchone()
+                        r=c.execute("SELECT * FROM jobs WHERE service_id=? AND status='queued' AND (ai_state IS NULL OR ai_state='ready') ORDER BY created,id LIMIT 1",(s['id'],)).fetchone()
                         if r:
                             now=time.time();c.execute("UPDATE jobs SET status='running',phase='preparing',deadline=?,updated=? WHERE id=?",(now+cfg.job_timeout_seconds,now,r['id']));r=get(c,r['id'])
                     pending=c.execute('SELECT * FROM jobs WHERE service_id=? AND cleanup=1 ORDER BY updated LIMIT 1',(s['id'],)).fetchone();c.commit()
                 if pending:process(pending,s)
                 if r:process(r,s)
         finally:dispatch_lock.release()
+    # Independent image preparation worker. Never wait on an external AI request
+    # while the existing generator dispatcher is polling registered services.
+    ai_lock=threading.Lock(); ai_wake=threading.Event()
+    def prepare_image_once():
+        if not ai_lock.acquire(blocking=False):return
+        try:
+            with closing(connect()) as c:
+                c.execute('BEGIN IMMEDIATE')
+                r=c.execute("SELECT * FROM jobs WHERE status='queued' AND ai_state='pending' ORDER BY created,id LIMIT 1").fetchone()
+                if r is None:return
+                id=r['id']
+                if time.time()-r['created']>=cfg.job_timeout_seconds:
+                    c.execute("UPDATE jobs SET status='failed',phase='failed',error='queue_timeout',updated=? WHERE id=?",(time.time(),id));c.commit();return
+                s=c.execute('SELECT * FROM ai_services WHERE id=?',(r['ai_service_id'],)).fetchone()
+                llm=c.execute('SELECT * FROM ai_services WHERE id=?',(r['ai_llm_id'],)).fetchone() if r['ai_llm_id'] else None
+                c.execute("UPDATE jobs SET ai_state='working',phase='image_generating',updated=? WHERE id=?",(time.time(),id));c.commit()
+            try:
+                if s is None or (r['ai_llm_id'] and llm is None):raise AIError('ai_service_missing')
+                params=json.loads(r['params']);panorama=params.get('projection')=='panorama';prompt=r['source_prompt']
+                if s['kind'] != ('panorama' if panorama else 'image'):
+                    raise AIError('ai_service_kind_mismatch')
+                if llm is not None:
+                    with AIClient(llm) as ai:prompt=ai.refine(prompt,panorama)
+                with closing(connect()) as c:
+                    c.execute('BEGIN IMMEDIATE');current=c.execute('SELECT status,ai_state FROM jobs WHERE id=?',(id,)).fetchone()
+                    if current is None or current['status']!='queued' or current['ai_state']!='working' or stop.is_set():return
+                    c.execute('UPDATE jobs SET image_prompt=?,updated=? WHERE id=?',(prompt,time.time(),id));c.commit()
+                with AIClient(s) as ai:data=ai.image(prompt)
+                with tempfile.TemporaryDirectory(dir=root,prefix='ai-image-') as tmp:
+                    p=Path(tmp)/'input.image';p.write_bytes(data)
+                    validate_generated_image(p, s)
+                    with closing(connect()) as c:
+                        c.execute('BEGIN IMMEDIATE');current=c.execute('SELECT status,ai_state,created FROM jobs WHERE id=?',(id,)).fetchone()
+                        if current is None or current['status']!='queued' or current['ai_state']!='working' or stop.is_set():return
+                        if time.time()-current['created']>=cfg.job_timeout_seconds:
+                            c.execute("UPDATE jobs SET status='failed',phase='failed',error='queue_timeout',updated=? WHERE id=?",(time.time(),id));c.commit();return
+                        # File is visible to the dispatcher only after commit. If a
+                        # crash occurs before commit, restart marks the request uncertain.
+                        p.replace(root/id/'input.image')
+                        c.execute("UPDATE jobs SET ai_state='ready',phase='queued',updated=? WHERE id=?",(time.time(),id));c.commit();wake.set()
+            except (AIError,OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning) as e:
+                # Only our own fixed error codes, never provider body or credentials.
+                code=str(e) if isinstance(e,AIError) and re.fullmatch(r'[a-z_]{1,64}',str(e)) else 'invalid_generated_image'
+                finish_error(id,code)
+            except Exception:
+                LOG.error('Image preparation failed for %s',id);finish_error(id,'image_preparation_failed')
+        finally:ai_lock.release()
+    app.state.prepare_image_once=prepare_image_once
     app.state.dispatch_once=dispatch_once
     prior_lifespan=app.router.lifespan_context
     @asynccontextmanager
@@ -319,9 +390,15 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 except Exception:LOG.exception('Dispatcher iteration failed')
                 wake.wait(1);wake.clear()
         async with prior_lifespan(app):
+            def ai_loop():
+                while not stop.is_set():
+                    try:prepare_image_once()
+                    except Exception:LOG.error('AI preparation iteration failed')
+                    ai_wake.wait(1);ai_wake.clear()
             thread=threading.Thread(target=loop,name='gs-dispatch',daemon=True);thread.start()
+            ai_thread=threading.Thread(target=ai_loop,name='gs-image-preparation',daemon=True);ai_thread.start()
             try:yield
-            finally:stop.set();wake.set();thread.join(timeout=3)
+            finally:stop.set();wake.set();ai_wake.set();thread.join(timeout=3);ai_thread.join(timeout=3)
     app.router.lifespan_context=lifespan
 
     @app.get('/v1/services',dependencies=[Depends(authorize)])
@@ -379,18 +456,42 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             c.commit();row=get_service(c,id)
         if req.model is None:observe(id,'online',models=models)
         return service_public(row)
+    @app.post('/v1/services/{id}/settings',dependencies=[Depends(authorize)])
+    def edit_service(id:uuid.UUID,req:ServiceEdit):
+        # Never change a connection while the dispatcher owns it or remote
+        # cleanup is pending. Keep historical job IDs and model kind intact.
+        if not dispatch_lock.acquire(blocking=False):raise HTTPException(409,'Dispatcher busy; retry after jobs finish')
+        try:
+            with closing(connect()) as c:
+                c.execute('BEGIN IMMEDIATE');old=get_service(c,id)
+                if c.execute("SELECT 1 FROM jobs WHERE service_id=? AND (status IN ('queued','running') OR cleanup=1)",(str(id),)).fetchone():raise HTTPException(409,'Finish active jobs and remote cleanup before editing')
+                try:
+                    url=validate_origin(req.url,req.allow_http)
+                    if req.api_key is None and url!=old['url']:raise ValueError('Re-enter generator key when changing the endpoint')
+                    key=validate_key(old['api_key'] if req.api_key is None else req.api_key)
+                    if not req.name.strip() or hmac.compare_digest(key.encode(),cfg.api_key.encode()):raise ValueError('Use distinct generator key and nonblank name')
+                    if old['model']=='unisharp' and not req.accept_noncommercial:raise ValueError('Accept UniSHARP non-commercial license first')
+                except ValueError as e:raise HTTPException(422,str(e)) from None
+                peers=c.execute('SELECT * FROM generation_services WHERE url=? AND id<>?',(url,str(id))).fetchall()
+                if any(x['model']=='*' or old['model']=='*' or x['model']==old['model'] or x['api_key']!=key or bool(x['allow_http'])!=req.allow_http for x in peers):raise HTTPException(409,'Conflicting generator registration at this endpoint')
+                c.execute('UPDATE generation_services SET name=?,url=?,api_key=?,allow_http=?,accept_nc=? WHERE id=?',(req.name.strip(),url,key,int(req.allow_http),int(req.accept_noncommercial),str(id)))
+                c.commit();row=get_service(c,id)
+            with seen_lock:
+                seen.pop(str(id),None);capabilities.pop(str(id),None);discovered.pop(str(id),None)
+            return service_public(row)
+        finally:dispatch_lock.release()
     @app.post('/v1/services/{id}/test',dependencies=[Depends(authorize)])
     def test_service(id:uuid.UUID):
         with closing(connect()) as c:s=get_service(c,id)
         try:
             with client(s) as remote:
                 if s['model']=='*':
-                    models=allowed_models(s,remote.discover());observe(str(id),'online',models=models)
+                    models=allowed_models(s,remote.discover());observe_current(s,'online',models=models)
                 else:
-                    schema=remote.probe(s['model']);observe(str(id),'online',schema=schema)
-        except httpx.HTTPError:observe(str(id),'offline')
-        except (ProtocolError,ValueError):observe(str(id),'error')
-        return service_public(s)
+                    schema=remote.probe(s['model']);observe_current(s,'online',schema=schema)
+        except httpx.HTTPError:observe_current(s,'offline')
+        except (ProtocolError,ValueError):observe_current(s,'error')
+        with closing(connect()) as c:return service_public(get_service(c,id))
     @app.delete('/v1/services/{id}',dependencies=[Depends(authorize)])
     def delete_service(id:uuid.UUID):
         with closing(connect()) as c:
@@ -409,7 +510,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     data.append({**s,**m,'id':s['id'],'model':m['id'],'available':True})
             elif cfg.enable_mock or not s['mock']:data.append(s)
         return {'enabled':bool(data),'items':data}
-    image_fields={'image','gaussians','seed','background','margin','projection'}
+    image_fields={'image','gaussians','seed','background','margin','projection','source_prompt','refine_prompt'}
     free_fields={'prompt','quality','seed'}
     circle_fields={'style','text','center_text','repeat'}
     common_fields={'name','service_id','model'}
@@ -423,6 +524,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
     @app.post('/v1/jobs',status_code=202,dependencies=[Depends(authorize)])
     def submit(name:str=Form(...,min_length=1,max_length=200),service_id:uuid.UUID=Form(...),image:UploadFile|None=File(None),
                gaussians:int=Form(262144),seed:int|None=Form(None),background:str=Form('auto'),margin:float=Form(.10),projection:str=Form('perspective'),
+               source_prompt:str|None=Form(None,max_length=8192),refine_prompt:bool=Form(False),
                prompt:str|None=Form(None,max_length=8192),quality:str|None=Form(None,max_length=16),
                style:str|None=Form(None,max_length=16),text:str|None=Form(None,max_length=64),
                center_text:str|None=Form(None,max_length=64),repeat:int|None=Form(None),model:str|None=Form(None,max_length=32),fields:set=Depends(job_fields)):
@@ -437,7 +539,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             if not available:
                 try:
                     with client(s) as remote:available=allowed_models(s,remote.discover())
-                    observe(s['id'],'online',models=available)
+                    observe_current(s,'online',models=available)
                 except httpx.HTTPError:raise HTTPException(502,'Generator connection failed') from None
                 except (ProtocolError,ValueError):raise HTTPException(422,'Incompatible Generator API') from None
             if model not in available:raise HTTPException(422,'Select an advertised model; refresh service first')
@@ -456,22 +558,35 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 schema=(available.get(selected,{}).get('parameters') if s['model']=='*' else service_public(s)['parameters'])
                 if schema is not None and set(params)-set(schema):raise ValueError('Parameters unavailable on generator; refresh connection')
             else:
-                if image is None or fields-image_fields:raise ValueError('Image generator requires image and image parameters')
+                if fields-image_fields or (image is None)==(source_prompt is None):raise ValueError('Provide exactly one image or source_prompt')
+                if 'refine_prompt' in fields and source_prompt is None:raise ValueError('Refinement requires source_prompt')
+                if source_prompt is not None:
+                    if not source_prompt.strip() or len(source_prompt.encode())>8192 or '\x00' in source_prompt:raise ValueError('Invalid source prompt')
+                    if selected not in ('idol','unisharp','mock','mock-scene'):raise ValueError('Unsupported image generation pipeline')
+                    if MODELS[selected]=='scene':projection='panorama'
                 params=parameters(selected,gaussians,42 if seed is None else seed,background,margin,projection)
         except ValueError as e:raise HTTPException(422,str(e)) from None
         id=str(uuid.uuid4());folder=root/id;moved=False
         try:
             with tempfile.TemporaryDirectory(dir=root,prefix='submit-') as tmp:
                 work=Path(tmp)
-                if not text_input:
+                if not text_input and source_prompt is None:
                     p=work/'input.image';copy_upload(image,p,MAX_INPUT)
                     try:validate_image(p,params)
                     except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid input image') from None
                 with closing(connect()) as c:
-                    c.execute('BEGIN IMMEDIATE');get_service(c,service_id)
+                    c.execute('BEGIN IMMEDIATE');current_service=get_service(c,service_id)
+                    if dict(current_service)!=dict(s):raise HTTPException(409,'Generator settings changed; retry submission')
                     if c.execute('SELECT count(*) FROM jobs').fetchone()[0]>=MAX_JOBS or c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=MAX_PENDING:raise HTTPException(429,'Job capacity reached')
+                    ai=llm=None
+                    if source_prompt is not None:
+                        ai=assigned(c,'scene_image' if MODELS[selected]=='scene' else 'object_image')
+                        if ai is None:raise HTTPException(503,'Configure the corresponding external image service first')
+                        if refine_prompt:
+                            llm=assigned(c,'hub_llm')
+                            if llm is None:raise HTTPException(503,'Configure Hub LLM first or disable prompt refinement')
                     now=time.time();work.rename(folder);moved=True
-                    c.execute('INSERT INTO jobs (id,generator,name,params,status,phase,created,updated,service_id) VALUES (?,?,?,?,?,?,?,?,?)',(id,selected,name,json.dumps(params),'queued','queued',now,now,str(service_id)));c.commit();moved=False;wake.set();return public(get(c,id))
+                    c.execute('INSERT INTO jobs (id,generator,name,params,status,phase,created,updated,service_id,ai_state,ai_service_id,ai_llm_id,source_prompt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',(id,selected,name,json.dumps(params),'queued','queued',now,now,str(service_id),'pending' if ai is not None else None,ai['id'] if ai is not None else None,llm['id'] if llm is not None else None,source_prompt));c.commit();moved=False;wake.set();ai_wake.set();return public(get(c,id))
         finally:
             if moved:shutil.rmtree(folder,ignore_errors=True)
     @app.get('/v1/jobs',dependencies=[Depends(authorize)])
@@ -480,6 +595,16 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
     @app.get('/v1/jobs/{id}',dependencies=[Depends(authorize)])
     def details(id:uuid.UUID):
         with closing(connect()) as c:return public(get(c,id))
+    @app.get('/v1/jobs/{id}/input-image',dependencies=[Depends(authorize)])
+    def input_image(id:uuid.UUID):
+        with closing(connect()) as c:r=get(c,id)
+        if r['ai_state']!='ready':raise HTTPException(404,'Generated input image unavailable')
+        try:
+            p=root/str(id)/'input.image'
+            with p.open('rb') as f:data=f.read(MAX_INPUT+1)
+        except OSError:raise HTTPException(404,'Generated input image unavailable') from None
+        if not 0<len(data)<=MAX_INPUT:raise HTTPException(503,'Stored input image invalid')
+        return Response(data,media_type='application/octet-stream',headers={'Cache-Control':'no-store','Content-Disposition':'attachment; filename="generated-input.image"','X-Content-Type-Options':'nosniff'})
     @app.post('/v1/jobs/{id}/cancel',dependencies=[Depends(authorize)])
     def cancel(id:uuid.UUID):
         with closing(connect()) as c:

@@ -16,6 +16,7 @@ async def main():
     def response(request):
         calls.append(request.url.path)
         if request.url.path=='/v1/info':return httpx.Response(200,json={'version':'fixture'})
+        if request.url.path=='/v1/ai-services':return httpx.Response(200,json={'roles':{'object_image':'configured','scene_image':None,'hub_llm':None}})
         if request.url.path=='/v1/jobs':return httpx.Response(202,json={'status':'queued'})
         raise AssertionError('Unexpected endpoint')
     for enabled in (False,True):
@@ -25,9 +26,12 @@ async def main():
             assert 'hub_info' in names and 'search_contents' in names
             assert ('submit_text_job' in names)==enabled and ('cancel_job' in names)==enabled
             r=await c.call_tool('hub_info',{});assert not r.is_error
+            assert 'pipeline_capabilities' in names and ('generate_object_from_text' in names)==enabled and ('generate_scene_from_text' in names)==enabled
+            assert not (await c.call_tool('pipeline_capabilities',{})).is_error
             if enabled:
+                assert not (await c.call_tool('generate_object_from_text',{'service_id':'00000000-0000-4000-8000-000000000001','name':'ramen','prompt':'ramen'})).is_error
                 r=await c.call_tool('submit_text_job',{'service_id':'00000000-0000-4000-8000-000000000001','model':'gaussianart-static','name':'smoke','prompt':'light'});assert not r.is_error
-    assert calls==['/v1/info','/v1/info','/v1/jobs'];print('MCP SDK tool discovery/invocation: PASS')
+    assert calls==['/v1/info','/v1/ai-services','/v1/info','/v1/ai-services','/v1/jobs','/v1/jobs'];print('MCP SDK tool discovery/invocation: PASS')
 
 async def remote(url,expected_generation=None,secret=None):
     import httpx2
@@ -40,7 +44,8 @@ async def remote(url,expected_generation=None,secret=None):
     async with httpx2.AsyncClient(headers={'Authorization':'Bearer '+secret},follow_redirects=False,trust_env=False,timeout=60) as http:
         async with Client(streamable_http_client(url,http_client=http),read_timeout_seconds=60) as c:
             names={t.name for t in (await c.list_tools()).tools}
-            assert {'hub_info','search_contents','get_content'}<=names
+            assert {'hub_info','search_contents','get_content','pipeline_capabilities'}<=names
+            assert not (await c.call_tool('pipeline_capabilities',{})).is_error
             if expected_generation is not None:
                 assert ('submit_text_job' in names)==expected_generation
                 assert ('submit_image_job' in names)==expected_generation

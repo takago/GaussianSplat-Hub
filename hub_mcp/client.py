@@ -137,6 +137,20 @@ class HubClient:
     def generators(self):
         result=self.request('GET','/v1/generators')
         return {'enabled':result['enabled'],'items':[self.service_summary(s) for s in result['items']]}
+    def pipeline_capabilities(self):
+        data=self.request('GET','/v1/ai-services')
+        # Do not expose provider endpoints or secret presence to the MCP client.
+        roles=data['roles']
+        return {'text_to_object':bool(roles.get('object_image')),'text_to_scene':bool(roles.get('scene_image')),'prompt_refinement':bool(roles.get('hub_llm'))}
+    def submit_pipeline(self,service_id,model,name,prompt,refine_prompt=False,gaussians=None):
+        self.require_write()
+        if model not in ('idol','unisharp'):raise HubError('Select Idol or UniSHARP.')
+        if not isinstance(prompt,str) or not prompt.strip() or len(prompt.encode('utf-8'))>8192:raise HubError('Prompt must be nonblank and at most 8192 UTF-8 bytes.')
+        fields={'name':name_field(name),'service_id':uid(service_id),'model':model,'source_prompt':prompt,'refine_prompt':str(refine_prompt).lower()}
+        if gaussians is not None:
+            if model!='idol':raise HubError('Gaussian count applies only to Idol.')
+            fields['gaussians']=bounded(gaussians,32768,1048576,'gaussians')
+        return self.request('POST','/v1/jobs',data=fields)
     def jobs(self,limit=20,offset=0):return self.request('GET','/v1/jobs',params={'limit':bounded(limit,1,50,'limit'),'offset':bounded(offset,0,1000000,'offset')})
     def job(self,id):return self.request('GET','/v1/jobs/'+uid(id))
     def require_write(self):

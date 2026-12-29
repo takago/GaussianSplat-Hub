@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.1
+# GaussianSplat-Hub v0.7.0
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -11,8 +11,10 @@
 |---|---|
 | 3Dモデルを保存・検索・閲覧する | WebUI，内蔵3D Viewer |
 | 写真から立体物や風景を作る | Idol / UniSHARP（任意の生成サービス） |
+| テキストから物体・全天球風景を作る | 外部OpenAI互換画像生成API → Idol / UniSHARP |
 | テキストから魔法陣・立体アートを作る | GaussianArt（任意の生成サービス） |
 | Unity，StereoKit，Python等から操作する | REST API / OpenAPI，言語別サンプル |
+| LLM・画像生成を単体で試す | AI Test（作品登録なし） |
 | AIに検索・生成を指示させる | 内蔵MCP（任意で有効化） |
 | サーバの更新やバックアップを行う | `manage.sh` |
 
@@ -27,14 +29,16 @@ flowchart TD
     H --> I[Idol / GPU]
     H --> U[UniSHARP / GPU]
     H --> G[GaussianArt / CPU]
+    H --> AI[外部画像生成 / LLM API]
 ```
+
 
 ## 1．最短で使う（Linux + Docker）
 
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.6.1 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.0 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -66,9 +70,23 @@ bash setup.sh unisharp --local --accept-unisharp-nc
 | [UniSHARP](docs/UNISHARP.md) | 写真・パノラマ → Scene / SPZ | NVIDIA GPU，非商用条件 |
 | [GaussianArt](docs/GAUSSIANART.md) | テキスト → SPZ / アニメーションGLB | CPU，自由生成にはLLM接続，定型魔法陣はLLM不要 |
 
-ライセンスを確認・承諾した場合だけ `--accept-*` を指定します．複数GPUサービス間でVRAMは自動調整されません．別ホストの生成サービスはWebUIのServicesにURLと専用キーを一度登録します．Generateでモデルを選び，Jobsで進捗を確認します．生成結果は検証後，自動登録されます．
+ライセンスを確認・承諾した場合だけ `--accept-*` を指定します．複数GPUサービス間でVRAMは自動調整されません．別ホストの生成サービスはWebUIの「3DGS生成サービス」にURLと専用キーを一度登録します．Generateでモデルを選び，Jobsで進捗を確認します．生成結果は検証後，自動登録されます．
 
-GaussianArtのLLM設定は生成ホストの `bash manage.sh config gaussianart`，接続試験は `bash manage.sh test-llm gaussianart` です．[詳細な導入方法](docs/DEPLOYMENT.md)
+### テキストから3D作品を作る（Text-to-3DGS）
+
+例えば「おいしそうな醤油ラーメン」を3D化する手順です．
+
+1. **3DGS生成サービス**でIdolが利用可能であることを確認します．
+2. **外部AIサービス**でOpenAI互換の画像生成APIを登録します．Base URL（`/v1`まで），モデルID，APIキー（必要な場合），画像サイズを設定し，Object用画像生成に割り当てます．LLMによるプロンプト補助を使う場合は，LLMも登録してHub用に割り当てます．
+3. **AI Test**でLLM・画像生成を単体で試し，続いてText-to-3DGSを選択します．Idol，作品名，プロンプトを指定し，生成・登録を実行します．中間画像，ジョブの進捗，完成作品を確認できます．単体試験は作品を登録しません．3DGSまで生成する場合は登録します．
+
+Sceneの生成には正距円筒図法（ERP）の全天球画像を生成できる外部サービスとUniSHARPが必要です．単なる2:1の画像では全天球画像であることを保証できません．Sceneの連携枠組みは模擬APIで検証済みですが，実モデルによる品質確認は別途必要です．未設定の用途は無効になります．外部モデルの重みは同梱しません．
+
+Generateではファイル選択，画像貼り付け（Ctrl+V / ⌘V），Webカメラ撮影（HTTPSまたはlocalhost），テキスト入力を選べます．画像はプレビュー後，生成時に送信します．
+
+外部AIサービスの設定は登録後も編集できます．LLMの推論強度をautoにすると`reasoning_effort`を送信しません．TLS証明書検証は既定で有効です．検証無効化より信頼済みCAの設定を推奨します．モデル照会は推論を行いませんが，接続テストやAI Testでは外部サービス側の利用料金が発生する場合があります（画面に注意書きを表示）．
+
+GaussianArtにも登録済みLLMを使う場合は，用途を割り当て，ジョブ完了後に `bash manage.sh sync-ai gaussianart --ack-stop` で明示的に同期します．GaussianArt v0.1.5はTLS証明書検証の無効化に非対応です．詳細は[外部AIサービスの設定とAPI](docs/AI-SERVICES.md)をご覧ください．
 
 ## 3．プログラムから利用する（REST API）
 
@@ -118,7 +136,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.6.1` |
+| 更新計画 | `bash manage.sh update server --target v0.7.0` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

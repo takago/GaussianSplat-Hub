@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.1
+# GaussianSplat-Hub v0.7.0
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -11,6 +11,8 @@ Create 3D assets from images or text, browse them in a web viewer, and use them 
 |---|---|
 | Upload, search, view and download 3D assets | Web UI and built-in 3D viewer |
 | Reconstruct objects or scenes from photographs | Optional Idol / UniSHARP generators |
+| Generate 3D objects or panoramic scenes from text | External image/panorama API → Idol / UniSHARP |
+| Test an LLM or image generator without registering assets | AI Test / Playground |
 | Generate animated circles and 3D art from text | Optional GaussianArt generator |
 | Integrate with Unity, StereoKit, Python and others | REST API, OpenAPI, five language examples |
 | Search or generate assets from an AI agent | Optional embedded MCP |
@@ -27,14 +29,16 @@ flowchart TD
     H --> I[Idol / GPU]
     H --> U[UniSHARP / GPU]
     H --> G[GaussianArt / CPU]
+    H --> AI[External LLM / image generation APIs]
 ```
+
 
 ## 1. Quick start (Linux + Docker)
 
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.6.1 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.0 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -65,9 +69,25 @@ bash setup.sh unisharp --local --accept-unisharp-nc
 | [UniSHARP](docs/UNISHARP.md) | Photo/panorama → Scene / SPZ | NVIDIA GPU, non-commercial terms |
 | [GaussianArt](docs/GAUSSIANART.md) | Text → SPZ / animated GLB | CPU; LLM for free generation, not required for circles |
 
-Use license flags only after reviewing and accepting the relevant terms. GPU services do not share a VRAM scheduler. For a remote generator, register its reachable URL and dedicated key once in Services. Choose a model in Generate, monitor Jobs, and open the validated result in Contents.
+Use license flags only after reviewing and accepting the relevant terms. GPU services do not share a VRAM scheduler. For a remote generator, register its reachable URL and dedicated key once in **3DGS生成サービス** (3DGS generators). Choose a model in Generate, monitor Jobs, and open the validated result in Contents.
 
 Configure the GaussianArt LLM on its generator host with `bash manage.sh config gaussianart` and test connectivity with `bash manage.sh test-llm gaussianart`. [Detailed deployment guide](docs/DEPLOYMENT.md).
+
+### Text-to-Object and Text-to-Scene
+
+**Example: create a bowl of ramen from text.**
+
+1. In **3DGS生成サービス** (3DGS generators), confirm that Idol is online.
+2. In **外部AIサービス** (External AI), register your OpenAI-compatible image endpoint (base URL including `/v1`, model, optional API key and image size). Assign it to the Object image role. Optionally register an LLM and assign it to Hub prompt rewriting.
+3. Open **AI Test**. Try the LLM or image service alone, then choose Text-to-3DGS, select Idol, enter a name and prompt, and run **Generate and register**. Inspect the intermediate image, job state and finished 3D asset. Single-service tests do not create catalogue entries; full generation does.
+
+For a Scene, assign an actual equirectangular 360°×180° panorama provider and use UniSHARP. A 2:1 image alone is not proof of spherical projection. The panorama pipeline is implemented and mock-tested; real provider/geometry quality is not yet established. Unassigned features remain disabled. No external model weights are bundled.
+
+In **Generate**, use an image file, paste an image (Ctrl+V / ⌘V), capture a webcam frame (HTTPS or localhost), or enter a text prompt. Image preview precedes upload. The existing generator and job APIs are shared with MCP and REST.
+
+External AI services can be edited in place. LLM effort `auto` omits `reasoning_effort`; explicit values are sent unchanged. TLS verification is on by default. Prefer a trusted CA over disabling it. Model-list checks do not request inference; connection tests and AI Test may incur provider charges (inline notice, no recurring billing dialog).
+
+To use a registered LLM for managed GaussianArt, assign the Art role, finish jobs and explicitly run `bash manage.sh sync-ai gaussianart --ack-stop`. Art v0.1.5 requires verified TLS. [AI setup and API contract](docs/AI-SERVICES.md).
 
 ## 3. Use from programs (REST API)
 
@@ -117,7 +137,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.6.1` |
+| Plan an update | `bash manage.sh update server --target v0.7.0` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

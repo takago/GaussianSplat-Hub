@@ -65,6 +65,11 @@ def build_server(settings,transport=None):
         return await invoke(client.generators)
 
     @server.tool(annotations=read)
+    async def pipeline_capabilities()->dict:
+        """Check whether external image generation, panorama generation and prompt refinement are configured. No endpoints or keys are exposed."""
+        return await invoke(client.pipeline_capabilities)
+
+    @server.tool(annotations=read)
     async def list_jobs(limit:int=20,offset:int=0)->dict:
         """List generation jobs, including status and input parameters. Access is for trusted operators only."""
         return await invoke(client.jobs, limit,offset)
@@ -84,6 +89,15 @@ def build_server(settings,transport=None):
         async def submit_image_job(service_id:str,model:ImageModel,name:str,image_base64:str,gaussians:int|None=None,seed:int|None=None,background:Literal['auto','remove','keep']|None=None,margin:float|None=None,projection:Literal['perspective','panorama']|None=None)->dict:
             """Queue image generation after user approval. Pass raw base64 of a PNG/JPEG/WebP (decoded max 2 MiB), never a path or URL. Idol accepts gaussians/seed/background/margin, UniSHARP projection only (noncommercial). For large images use REST. Returns a job ID."""
             return await invoke(client.submit_image, service_id,model,name,image_base64,gaussians=gaussians,seed=seed,background=background,margin=margin,projection=projection)
+
+        @server.tool(annotations=submit)
+        async def generate_object_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool=False,gaussians:int|None=None)->dict:
+            """Queue external image generation then Idol. Check pipeline_capabilities and list_generators, obtain user approval first. May incur charges. Returns a job ID; poll get_job."""
+            return await invoke(client.submit_pipeline,service_id,'idol',name,prompt,refine_prompt,gaussians)
+        @server.tool(annotations=submit)
+        async def generate_scene_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool=False)->dict:
+            """Queue external ERP panorama generation then UniSHARP (noncommercial). Check pipeline_capabilities and list_generators, obtain user approval first. May incur charges."""
+            return await invoke(client.submit_pipeline,service_id,'unisharp',name,prompt,refine_prompt)
 
         @server.tool(annotations=destructive)
         async def cancel_job(job_id:str,confirm:bool=False)->dict:

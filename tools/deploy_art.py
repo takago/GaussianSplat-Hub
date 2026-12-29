@@ -1,6 +1,7 @@
 """Independent GaussianArt installation and LLM configuration transactions."""
 from pathlib import Path
 import getpass
+import json
 import re
 import secrets
 import sys
@@ -112,10 +113,10 @@ def test_art_llm(d, project, *, running=True):
     d.compose('gaussianart',project,*cmd,'-c',code,quiet=True)
 
 
-def configure_art(d, project, *, initial=False, ack=False):
+def configure_art(d, project, *, initial=False, ack=False, overrides=None):
     path=d.managed_art_env()
     current,key=d.config('gaussianart',project)
-    updates=d.art_prompt(current)
+    updates=d.art_prompt(current) if overrides is None else overrides
     if updates is None:return False
     old=path.read_text();new=d.art_settings_text(old,updates)
     if new==old:return False
@@ -146,3 +147,41 @@ def configure_art(d, project, *, initial=False, ack=False):
             raise
         print('Art settings applied. Refresh the service in Hub WebUI (Services > Test); local registration can also be refreshed with manage.sh register gaussianart.')
     return True
+
+
+# The Hub database and private Art env are the only places holding the external
+# secret. Docker exec output is captured in memory, never printed or passed in argv.
+ART_ASSIGNMENT = """import json, sqlite3
+c=sqlite3.connect('file:/data/catalog.sqlite3?mode=ro',uri=True,timeout=5)
+c.row_factory=sqlite3.Row
+s=c.execute("SELECT s.* FROM ai_services s JOIN ai_roles r ON s.id=r.service_id WHERE r.role='art_llm' AND s.kind='llm'").fetchone()
+print(json.dumps(dict(s) if s else None))
+"""
+
+
+def sync_ai(d, project, ack):
+    from tools import deploy_update
+    if not ack:raise d.DeployError('Finish all jobs and remote cleanup, pause clients, then use --ack-stop')
+    # Enforce quiescence; do not apply to remote/unmanaged Art deployments.
+    d.managed_art_env()
+    server=d.project_for('server')
+    cid,_=deploy_update.owned(d,'server',server)
+    deploy_update.hub_probe(d)
+    try:
+        row=json.loads(d.docker('exec',cid,'python','-c',ART_ASSIGNMENT,capture=True,quiet=True))
+        if row is None:raise d.DeployError('Assign a Hub AI service to art_llm first; existing Art settings unchanged')
+        if row['kind']!='llm':raise ValueError
+        if not row.get('verify_tls',True) and urlsplit(row['base_url']).scheme=='https':
+            raise d.DeployError('GaussianArt v0.1.5 requires TLS certificate verification; trust the provider CA and enable verification before sync')
+        updates={'GS_ART_LLM_BASE_URL':row['base_url'],'GS_ART_LLM_MODEL':row['model'],
+                 'GS_ART_LLM_API_KEY':row['api_key'],'GS_ART_LLM_ALLOW_HTTP':str(int(row['allow_http'])),
+                 'GS_ART_LLM_TIMEOUT':str(int(row['timeout_seconds']))}
+        if 'reasoning_effort' in row:
+            if row['reasoning_effort'] not in ('auto','none','low','medium','high'):raise ValueError
+            updates['GS_ART_LLM_REASONING_EFFORT']=row['reasoning_effort']
+    except (ValueError,TypeError,KeyError):raise d.DeployError('Invalid Hub Art LLM assignment') from None
+    # Preserve planner-specific response/stream/TLS CA settings. Test the
+    # actual pinned Art planner before recreating it; existing transaction restores on failure.
+    changed=configure_art(d,project,ack=True,overrides=updates)
+    print('Hub Art LLM settings synchronized.' if changed else 'Art LLM settings already match.')
+    return changed

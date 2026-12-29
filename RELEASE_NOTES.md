@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.6.0-dev3
+# GaussianSplat-Hub v0.6.0
 
-Final development build for v0.6.0. The target release is a regular source release, not a preview. Publication remains gated on acceptance.
+Regular source release. A single Hub provides the WebUI, REST API and optional embedded MCP.
 
 ## Highlights
 
@@ -13,4 +13,4 @@ Final development build for v0.6.0. The target release is a regular source relea
 
 ## Verification and limitations
 
-The operator reported successful embedded MCP on michael with dev2. The WebUI 500 was confirmed as root-only directory permission and temporarily corrected in the running container. The new image must be verified on the actual deployment. The release gate requires full regression, official SPZ encoder and SDK, actual Docker acceptance, and explicit operator review. See `docs/RELEASE-CHECK.md`. Private fixed-key MCP is not OAuth/multi-user public hosting; use localhost/SSH tunnels. GPU services require compatible hardware and model-specific license compliance. Isolated restore, generator-image update and fault-injection recovery need deployment-specific acceptance; never bypass backup/data checks.
+The operator reported successful embedded MCP on michael with dev2. The WebUI 500 was confirmed as root-only directory permission and temporarily corrected in the running container. The release procedure requires full regression, the official SPZ encoder and SDK, Docker acceptance and explicit operator review. Deployment-specific results should be recorded by the operator; this document does not assert unobserved GPU or recovery tests. See `docs/RELEASE-CHECK.md`. Private fixed-key MCP is not OAuth/multi-user public hosting; use localhost/SSH tunnels. GPU services require compatible hardware and model-specific license compliance. Isolated restore, generator-image update and fault-injection recovery need deployment-specific acceptance; never bypass backup/data checks.

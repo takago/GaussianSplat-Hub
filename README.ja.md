@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.0-dev3
+# GaussianSplat-Hub v0.6.0
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -34,7 +34,6 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-# v0.6.0公開後の新規導入（開発版は配布済みソースを使用）
 git clone --branch v0.6.0 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
@@ -119,7 +118,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.6.0`（公開後） |
+| 更新計画 | `bash manage.sh update server --target v0.6.0` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

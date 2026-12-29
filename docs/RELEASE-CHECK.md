@@ -1,6 +1,6 @@
 # v0.6.0 release verification
 
-Final development build `v0.6.0-dev3`; target regular release `v0.6.0`. Do not publish before acceptance. Base Compose files must remain unchanged for image-only updates. Use a reviewed Git checkout, not the live volume, for development tests.
+Regular release `v0.6.0` (promotion of the reviewed dev3). Do not publish before acceptance. Base Compose files must remain unchanged for image-only updates. Use a reviewed Git checkout, not the live volume, for development tests.
 
 ## Local checks (artemis or another development host)
 
@@ -12,10 +12,10 @@ python3 -m venv .mcp-venv
 make examples-check PYTHON=.mcp-venv/bin/python
 # C# requires .NET 10 SDK.
 dotnet build examples/csharp
-PYTHON=.mcp-venv/bin/python bash publish.sh prepare --allow-missing-spz
+PYTHON=.mcp-venv/bin/python bash publish.sh prepare
 ```
 
-`--allow-missing-spz` is for development testing only. A regular release must install the pinned encoder (`requirements-convert.txt`, see DEVELOPMENT.md) and run `prepare` without that flag. Review the exact commit and full regression results. The CPU suite tests substitute SDK dispatch as well; it does not replace the official SDK test. Run `python tools/test-rest-examples.py --csharp` after building examples, with disposable mock services.
+Install the pinned encoder (`requirements-convert.txt`, see DEVELOPMENT.md) before `prepare`; no skip exception is allowed. Review the exact commit and full regression results. The CPU suite tests substitute SDK dispatch as well; it does not replace the official SDK test. Run `python tools/test-rest-examples.py --csharp` after building examples, with disposable mock services.
 
 ## Deployment acceptance (michael or isolated equivalent)
 
@@ -25,3 +25,12 @@ PYTHON=.mcp-venv/bin/python bash publish.sh prepare --allow-missing-spz
 - Test backup restore to an isolated volume and verify contents/signature. Review failure recovery on a disposable installation: a deliberately bad candidate should not commit; recovery must not overwrite production data. Generator-image updates require their own deployment-specific acceptance and are not needed just to upgrade the Hub. Record hardware/versions, results and any remaining limitations.
 
 No automated tests can prove all GPU, TLS and browser environments. Do not claim untested functionality as verified. The final release script requires an explicit operator acceptance flag; it cannot perform real GPU/production tests itself.
+
+## Publish (only after the above checks)
+
+```bash
+PYTHON=.mcp-venv/bin/python bash publish.sh --check-origin
+PYTHON=.mcp-venv/bin/python bash publish.sh publish --acceptance-verified
+```
+
+This creates an ordinary GitHub release, not a prerelease. It verifies the prepared commit, original repository identity, published baseline and fast-forward history. It never force-pushes or overwrites an existing tag/release.

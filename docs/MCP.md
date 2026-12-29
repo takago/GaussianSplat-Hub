@@ -1,4 +1,4 @@
-# Hub 内蔵 MCP / Embedded private MCP (v0.6.0-dev3)
+# Hub 内蔵 MCP / Embedded private MCP (v0.6.0)
 
 MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 

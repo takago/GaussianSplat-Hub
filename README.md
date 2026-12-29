@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.0
+# GaussianSplat-Hub v0.6.1
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -34,7 +34,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.6.0 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.6.1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -117,7 +117,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.6.0` |
+| Plan an update | `bash manage.sh update server --target v0.6.1` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 
@@ -126,6 +126,10 @@ Pause all writes, edits and direct generator clients; finish jobs and remote cle
 - [Deployment](docs/DEPLOYMENT.md) / [Maintenance](docs/MAINTENANCE.md) / [Backup and restore](docs/BACKUP-RESTORE.md)
 - [Security](docs/SECURITY.md) / [Native setup, development and tests](docs/DEVELOPMENT.md)
 - [Release notes](RELEASE_NOTES.md) / [Release verification](docs/RELEASE-CHECK.md)
+
+## For developers: prepare a release
+
+Run `bash publish.sh doctor`, `bash publish.sh bootstrap`, then `bash publish.sh prepare` in a reviewed development checkout. These commands do not publish anything. See [release verification](docs/RELEASE-CHECK.md) for prerequisites, acceptance and publication.
 
 ## License and citation
 

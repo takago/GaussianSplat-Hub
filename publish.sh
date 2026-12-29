@@ -2,8 +2,8 @@
 # Publish a reviewed regular source release; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.6.0
-base=9188384ca1722e9dfe6a45488df1149aae67c068
+tag=v0.6.1
+base=75b03927d0a06fedaba24a935ad6d3b9bbab06ad
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 if [[ -z ${PYTHON:-} && -x .release-venv/bin/python ]]; then python=.release-venv/bin/python; fi
@@ -111,8 +111,8 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Release tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.5.1-preview1^{commit}') == "$base" ]] || fail 'Unexpected v0.5.1-preview1 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.5.1-preview1'
+[[ $(git rev-parse 'v0.6.0^{commit}') == "$base" ]] || fail 'Unexpected v0.6.0 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.6.0'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

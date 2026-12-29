@@ -1,6 +1,6 @@
-# v0.6.0 release verification
+# v0.6.1 release verification
 
-Regular release `v0.6.0` (promotion of the reviewed dev3). Do not publish before acceptance. Base Compose files must remain unchanged for image-only updates. Use a reviewed Git checkout, not the live volume, for development tests.
+Regular release `v0.6.1` (release workflow and version metadata only, based on v0.6.0). Do not publish before acceptance. Base Compose files must remain unchanged for image-only updates. Use a reviewed Git checkout, not the live volume, for development tests.
 
 ## Local checks (artemis or another development host)
 
@@ -26,11 +26,11 @@ The release script automatically uses `.release-venv/bin/python` when present. T
 ## Deployment acceptance (michael or isolated equivalent)
 
 - Finish all client jobs and remote cleanup, pause writes and direct generator clients, verify backup. Confirm scope and image IDs with `manage.sh version`.
-- Update the Hub only from the reviewed dev3 local tag. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
+- Update the Hub only from a reviewed candidate local tag (e.g. v0.6.1-acceptance) if testing the new image before publication. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
 - Verify existing SPZ/GLB delivery and actual browser rendering. With generation explicitly enabled, use MCP Tester to create a GaussianArt circle, LLM free art if configured, an Idol Object and a UniSHARP Scene; check job completion and catalogue results. Test read/off/generate mode and denial as appropriate. Check no old MCP container is running. Do not publish credentials.
 - Test backup restore to an isolated volume and verify contents/signature. Review failure recovery on a disposable installation: a deliberately bad candidate should not commit; recovery must not overwrite production data. Generator-image updates require their own deployment-specific acceptance and are not needed just to upgrade the Hub. Record hardware/versions, results and any remaining limitations.
 
-No automated tests can prove all GPU, TLS and browser environments. Do not claim untested functionality as verified. The final release script requires an explicit operator acceptance flag; it cannot perform real GPU/production tests itself.
+For this workflow-only release, previously recorded v0.6.0 deployment acceptance results may be referenced for unchanged functions in the same environment after reviewing the exact diff. Recheck the changed release workflow, the new version and deployment smoke tests; execute any missing acceptance checks before attesting. Do not treat previous release publication alone as acceptance. No automated tests can prove all GPU, TLS and browser environments. Do not claim untested functionality as verified. The final release script requires an explicit operator acceptance flag; it cannot perform real GPU/production tests itself.
 
 ## Publish (only after the above checks)
 

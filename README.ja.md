@@ -1,4 +1,4 @@
-# GaussianSplat-Hub v0.6.0
+# GaussianSplat-Hub v0.6.1
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -34,7 +34,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.6.0 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.6.1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -118,7 +118,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.6.0` |
+| 更新計画 | `bash manage.sh update server --target v0.6.1` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 
@@ -127,6 +127,10 @@ python3 -m venv .mcp-venv
 - [導入・設定](docs/DEPLOYMENT.md) / [更新・復旧](docs/MAINTENANCE.md) / [バックアップ・復元](docs/BACKUP-RESTORE.md)
 - [セキュリティ](docs/SECURITY.md) / [ネイティブ起動・開発・試験](docs/DEVELOPMENT.md)
 - [リリースノート](RELEASE_NOTES.md) / [公開前の確認項目](docs/RELEASE-CHECK.md)
+
+## 開発者向け：リリース準備
+
+開発用のチェックアウトで `bash publish.sh doctor`，`bash publish.sh bootstrap`，`bash publish.sh prepare` の順に実行します．ここまでの操作では公開しません．依存関係，実機確認，公開手順は[リリース確認手順](docs/RELEASE-CHECK.md)を参照してください．
 
 ## ライセンス・引用
 

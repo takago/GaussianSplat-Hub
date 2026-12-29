@@ -1,4 +1,4 @@
-# Hub 内蔵 MCP / Embedded private MCP (v0.6.0)
+# Hub 内蔵 MCP / Embedded private MCP (v0.6.1)
 
 MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 
@@ -9,9 +9,9 @@ MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub proce
 First update only the Hub image using the usual `manage.sh update server` procedure. The four base Compose definitions are byte-identical to dev1. MCP packages are installed in the CPU Hub image only, not Idol or UniSHARP. The Hub remains usable with MCP disabled. Finish jobs and remote cleanup and pause **all** client writes before updating or configuring MCP.
 
 ```sh
-# On the checked-out dev2 branch after patch/commit and local tag creation:
-bash manage.sh update server --target v0.6.0-dev3 --local-tag
-bash manage.sh update server --target v0.6.0-dev3 --local-tag --apply --ack-stop
+# Use a published release; see Maintenance for pre-release local-tag testing.
+bash manage.sh update server --target v0.6.1
+bash manage.sh update server --target v0.6.1 --apply --ack-stop
 bash manage.sh version
 # Configure embedded MCP read access (prompts for an existing 64-hex MCP key;
 # Enter generates a random new key; it is not printed).

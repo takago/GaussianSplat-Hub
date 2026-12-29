@@ -1,4 +1,4 @@
-# 運用管理 / Maintenance (v0.6.0)
+# 運用管理 / Maintenance (v0.6.1)
 
 本版は既存の管理対象 Docker 構成に対する運用管理機能を提供します．v0.5.1-dev1でHub単独更新・ロールバックを実機確認済みですが，生成サービス更新と障害時復旧は実機未検証です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．各環境で隔離試験を行ってから適用してください．
 
@@ -11,7 +11,7 @@ bash manage.sh status
 bash manage.sh version
 bash manage.sh check-update
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.6.0
+bash manage.sh update server --target v0.6.1
 ```
 
 - `version` は管理ソースのバージョンと Git HEAD，Docker コンテナの実際のイメージ ID，判明したバージョンを区別します．旧イメージで確認できない情報は `unknown` と表示します．GaussianArt の上流タグは Hub と別です．
@@ -24,9 +24,9 @@ bash manage.sh update server --target v0.6.0
 
 ```sh
 # 公開済みタグがあるときのみ（公開後）
-bash manage.sh update server --target v0.6.0
+bash manage.sh update server --target v0.6.1
 # 確認・バックアップ・個別更新の適用
-bash manage.sh update server --target v0.6.0 --apply --ack-stop
+bash manage.sh update server --target v0.6.1 --apply --ack-stop
 ```
 
 開発版を試す場合は，内容をレビュー・コミットした上で明示的にローカルタグを作成します．この方法は公開リリースの検証を省略するため，本番無人更新には利用しないでください．

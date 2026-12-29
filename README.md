@@ -1,105 +1,133 @@
-# GaussianSplat-Hub v0.6.0-dev2
+# GaussianSplat-Hub v0.6.0-dev3
 
-**Development v0.6.0-dev2:** REST API and five-language examples retained; MCP is now an opt-in interface embedded in Hub at `/mcp` on the same port. See [MCP setup and migration](docs/MCP.md). No extra Docker service is required. The existing REST wire format, database, generator services and four base Compose recipes are unchanged. Integrated SDK/Docker acceptance is pending.
+[日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
+**A self-hosted platform for generating, managing and delivering 3D Gaussian Splatting (3DGS) content.**
+Create 3D assets from images or text, browse them in a web viewer, and use them from XR applications or AI agents. Developed by Takago Laboratory, Kanazawa Institute of Technology. Formerly GaussianSplat-Server.
 
+## What can it do?
 
-A CPU-only 3D Gaussian Splat content server: import, catalogue, search and distribute SPZ v4 and compatible Gaussian GLB, including animated node TRS. Optional JWS ES256 signed manifests and SHA-256 verification. Works with [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet) v0.2.2 (format baseline v0.1.9).
+| Task | Interface or service |
+|---|---|
+| Upload, search, view and download 3D assets | Web UI and built-in 3D viewer |
+| Reconstruct objects or scenes from photographs | Optional Idol / UniSHARP generators |
+| Generate animated circles and 3D art from text | Optional GaussianArt generator |
+| Integrate with Unity, StereoKit, Python and others | REST API, OpenAPI, five language examples |
+| Search or generate assets from an AI agent | Optional embedded MCP |
+| Maintain, update and back up the installation | `manage.sh` |
 
-**Source-only preview:** v0.5.1-preview1 adds host-side maintenance tools. On michael, the operator confirmed backup, Hub-only update and rollback to the identical previous image on Docker 29.10.0 / Compose v5.8.0 using v0.5.1-dev1. The other three services retained their images and uptime; the catalogue port and API response were preserved. Generator-only updates, failure recovery and isolated volume restoration remain unverified on real Docker. Stable v0.1.0 remains available.
+Supports SPZ and compatible Gaussian GLB, including animation. PLY/SPLAT import uses the official SPZ encoder. SHA-256 and optional ES256 signatures support verified delivery. The Hub itself is CPU-only; generators can run on separate machines.
 
-[日本語の導入・運用ガイド](README.ja.md)
+```mermaid
+flowchart TD
+    A[Web browser] --> H[GaussianSplat-Hub]
+    B[XR and applications / REST] --> H
+    C[AI agent / MCP] --> H
+    H --> D[(Assets, jobs, signing key)]
+    H --> I[Idol / GPU]
+    H --> U[UniSHARP / GPU]
+    H --> G[GaussianArt / CPU]
+```
 
-## Docker quick start
+## 1. Quick start (Linux + Docker)
 
-Formerly GaussianSplat-Server. From a reviewed checkout, with Linux, Python 3.11+, Docker Engine and Compose v2:
+Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
-```sh
-bash setup.sh server
-bash setup.sh idol --accept-idol-licenses
-bash setup.sh unisharp --accept-unisharp-nc
-bash setup.sh gaussianart
+```bash
+# For new installations after v0.6.0 is published (development: use supplied source).
+git clone --branch v0.6.0 https://github.com/takago/GaussianSplat-Hub.git
+cd GaussianSplat-Hub
+bash setup.sh server --port 8000
 bash manage.sh status
 ```
 
-Review each upstream license before supplying acceptance flags. Select only needed services. For a fresh single-host deployment: `bash setup.sh server gaussianart --local` installs and registers GaussianArt using a private Docker network. Add a local generator later with `bash setup.sh idol --local` (after license review); it registers automatically if the managed local Hub is running. GPU probes use the service image only, with no extra diagnostic image. For separated hosts, set `--bind <host IPv4>` on first setup, restrict access, use trusted HTTPS, and register the generator origin once in Services. Existing `.env` files and catalogue volume identities are preserved; native data migration is manual. See [deployment and maintenance guide](docs/DEPLOYMENT.md). Broader GPU compatibility, performance and recovery tests remain pending.
+The first build includes the Viewer and official SPZ encoder. No GPU is required.
 
-Use `bash setup.sh server --port 8080` for a custom published port or `--auto-port` to opt in to the next free port. New `--local` generators have no published host port. Existing containers require explicit `manage.sh port`, `manage.sh bind` or `manage.sh hide` and acknowledgement of job interruption. Use the WebUI remotely; the existing REST API remains available for application integration and embedded MCP. The separate content CLI has been removed. On the generator host, interactive Art setup offers LLM or offline mode. Change settings with `bash manage.sh config gaussianart`, and test the running container with `bash manage.sh test-llm gaussianart`. See [deployment](docs/DEPLOYMENT.md#gaussianart-llm-configuration).
+1. Open **http://127.0.0.1:8000/** in your browser.
+2. Enter `GS_API_KEY` from the generated private `.env` and click Connect.
+3. Upload an SPZ or GLB model under Contents, choosing Scene or Object.
+4. Search the catalogue and open a model in the viewer.
 
-## Maintenance (existing managed deployment)
+Loopback is the default bind. For a remote host, use an SSH tunnel such as `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open the same local URL. Restrict ingress and use trusted HTTPS for network access; do not expose bearer keys over untrusted HTTP.
 
-```sh
-bash manage.sh version
-bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.5.1-preview1  # plan only
-bash manage.sh backup server --ack-stop  # quiesce all clients first
+## 2. Generate content (optional)
+
+Install only the generators you need. For a **new** same-host setup, `--local` creates the private Docker network and registers services automatically. For an existing standalone Hub, review [same-host setup](docs/DEPLOYMENT.md#same-host--同一ホスト) first.
+
+```bash
+bash setup.sh server gaussianart --local
+bash setup.sh idol --local --accept-idol-licenses
+bash setup.sh unisharp --local --accept-unisharp-nc
 ```
 
-Review [maintenance](docs/MAINTENANCE.md) and [backup/recovery](docs/BACKUP-RESTORE.md) before applying updates. `update` and `rollback` default to plans, require an explicit apply and interruption acknowledgement, preserve existing project/volume identities, and never overwrite live data. The updater supports image-only updates of the managed local Hub/Idol/UniSHARP; unchanged Art is not rebuilt. Only Hub update and rollback have been confirmed on real Docker; see the release checklist for remaining gates.
-
-Inspect cleanup with `bash manage.sh uninstall all --dry-run`; remove the selected managed Docker resources with `bash manage.sh uninstall all --ack-stop`. Data/model volumes are retained unless `--purge-data` is explicitly requested. [Uninstall details](docs/DEPLOYMENT.md#uninstall--アンインストール).
-
-## Quick start (Linux)
-
-Python 3.12–3.13, system libzstd, Git, Node.js 22+ and npm (Viewer build only). From the repository root:
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-(cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund)
-python web-viewer/install.py
-bash tools/init-env.sh
-set -a; source .env; set +a
-make run PYTHON=python
-```
-
-Open `http://127.0.0.1:8000/` and enter the private `GS_API_KEY` in `.env`. Upload a SPZ/GLB into Scene or Object. Optional PLY/SPLAT conversion (RDF source coordinates) requires the pinned official encoder: `python -m pip install -r requirements-convert.txt` and restart. Building it requires compiler, CMake and development libraries (see Japanese guide). Native default data directory is `data/`; `GS_DATA_DIR` overrides it. `/docs` exposes OpenAPI.
-
-## Docker Compose (manual alternative)
-
-```sh
-bash tools/init-env.sh
-docker compose up -d --build
-```
-
-CPU-only Docker includes the conversion dependency. Data and signing identity persist in the named volume; never use `down -v` unless deleting data is intended. Stop and back up the existing data directory/volume and `.env` before upgrading. Keep the existing Compose project name. Native Linux and Quest retrieval were confirmed on the earlier release; The managed Docker deployment was confirmed in dev6.
-
-## Browser Viewer and catalogue editing
-
-Connect to the catalogue, then select 閲覧 (View) or 編集 (Edit). Playback supports SPZ and compatible animated Gaussian GLB. Edit names, descriptions, tags, category and thumbnails; revisions are signed again without changing geometry or UUID. The GPU is on the browser client. Back up data before upgrading; downgrading requires restoring the backup. Use trusted HTTPS for remote access.
-
-## Optional generators
-
-| Service | Output | Deployment |
+| Generator | Input → output | Requirements |
 |---|---|---|
-| Idol | Object / SPZ | independent GPU service |
-| UniSHARP | Scene / SPZ (photo or 2:1 panorama) | independent GPU service, non-commercial |
-| Mock | existing SPZ fixture | CPU test only |
-| GaussianArt v0.1.5 | free art / parametric circles → SPZ or animated GLB | independent CPU service; LLM optional for circles |
+| [Idol](docs/IDOL.md) | Photo → Object / SPZ | NVIDIA GPU, review model licenses |
+| [UniSHARP](docs/UNISHARP.md) | Photo/panorama → Scene / SPZ | NVIDIA GPU, non-commercial terms |
+| [GaussianArt](docs/GAUSSIANART.md) | Text → SPZ / animated GLB | CPU; LLM for free generation, not required for circles |
 
-Each generator is independent. Register its origin and dedicated API key **once** in Services; the Server discovers its supported models automatically. Select the service and generation method/output format in Generate. No per-model registration is required, including for GaussianArt. A refresh discovers changes in the upstream model list. The Server preserves the local catalogue ID independently of the remote job ID. Image services retain the legacy client-issued job contract. Monitor Jobs; completed results are validated, stored and signed. No remote start/stop; operators control their services. See [migration and API details](docs/V040-DEV2.md).
+Use license flags only after reviewing and accepting the relevant terms. GPU services do not share a VRAM scheduler. For a remote generator, register its reachable URL and dedicated key once in Services. Choose a model in Generate, monitor Jobs, and open the validated result in Contents.
 
-- [Generator setup, mock tests, native and Docker](docs/GENERATORS.md)
-- [Generator API v1](docs/GENERATOR-API.md)
-- [Idol](docs/IDOL.md) and [UniSHARP](docs/UNISHARP.md) dependencies, upstream pins and licenses
+Configure the GaussianArt LLM on its generator host with `bash manage.sh config gaussianart` and test connectivity with `bash manage.sh test-llm gaussianart`. [Detailed deployment guide](docs/DEPLOYMENT.md).
 
-### GaussianArt (native or Docker)
+## 3. Use from programs (REST API)
 
-Use the separate [GaussianArt v0.1.5](https://github.com/takago/GaussianArt/tree/v0.1.5) checkout on the generator host. Configure its private `.env` (dedicated key, optional LLM, suitable bind address). Use its own `docker compose up -d --build` or native service. On the catalogue, register its reachable origin and key once. No rebuild is necessary when Art already runs elsewhere. See [GaussianArt deployment](docs/GAUSSIANART.md), including optional local image helper, host CA trust and remote networking. Circles work without an LLM; free generation requires one. SPZ requires the official encoder. No per-job LLM overrides.
+No dedicated SDK is required. The running Hub provides Swagger UI at `/docs` and OpenAPI at `/openapi.json`.
 
-Import the seven upstream release GLBs without duplicating binaries in this repository:
-
-```sh
-python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples
-# With the catalogue running and GS_API_KEY set (or enter it at the prompt):
-python tools/import-gaussianart-samples.py --samples /absolute/path/to/GaussianArt-v015/samples --apply
+```bash
+export GS_HUB_URL=http://127.0.0.1:8000
+read -rsp 'Hub API key: ' GS_API_KEY; echo
+export GS_API_KEY
+bash examples/curl/hub.sh list objects
+python3 examples/python/hub.py list scenes
 ```
 
-The default is a dry run. All source hashes and geometry are checked; identical names and hashes are skipped. No automatic download or overwrite. Use Contents → Objects → 閲覧 to open registered artwork.
+| Language | Example |
+|---|---|
+| Shell / curl | [hub.sh](examples/curl/hub.sh) |
+| Python | [hub.py](examples/python/hub.py) |
+| C# / .NET | [Program.cs](examples/csharp/Program.cs) |
+| JavaScript / Node.js | [hub.mjs](examples/javascript/hub.mjs) |
+| C++ / libcurl | [hub.cpp](examples/cpp/hub.cpp) |
 
-## Operation and development
+The [example guide](examples/README.md) covers generation requests, asynchronous jobs, retrieval and SHA-256 verification (C++ demonstrates JSON operations only). See [REST API](docs/API.md) for the complete contract. Do not distribute the Hub administrator key in public client apps. For XR rendering, see [GaussianSplat-DotNet](https://github.com/takago/GaussianSplat-DotNet).
 
-Default loopback-only and authenticated reads/writes; optional public read. Remote access requires trusted HTTPS and restricted firewall. Back up the database, assets and signing key together. One process per catalogue. See [delivery API](docs/API.md), [security](docs/SECURITY.md), [development/tests](docs/DEVELOPMENT.md), [release notes](RELEASE_NOTES.md) and [third-party notices](THIRD-PARTY-NOTICES.md).
+## 4. Use from AI agents (embedded MCP)
 
-Legacy v0.2 development Pull workers are discontinued. Stop them before upgrading; incomplete legacy jobs become failed and must be resubmitted. Broader GPU compatibility, encoder parity, remote TLS and generated-model Quest playback require further verification. The new server-issued ID contract is verified against the actual GaussianArt v0.1.4 CPU service without an LLM; the v0.1.5 service.py blob is identical. The seven v0.1.4 samples were imported and downloaded with signatures verified. Browser DOM and format tests passed; actual GPU rendering, real LLM/free generation, official static SPZ encoding, broad GPU/Quest and Docker testing remain stable-release gates. Multi-view reconstruction is deferred.
+MCP shares the Hub port at `/mcp`; no separate container is needed. It is disabled by default. Pause all client writes and finish jobs before enabling it:
+
+```bash
+bash manage.sh config-mcp server --mcp-mode read --ack-stop
+```
+
+Use a distinct MCP key at the private prompt (or generate one). It is saved in private `.hub/mcp-server.json`. Configure clients with the localhost URL (SSH tunnel for remote access) and `Authorization: Bearer <MCP key>`.
+
+```bash
+python3 -m venv .mcp-venv
+.mcp-venv/bin/python -m pip install -r requirements-mcp.txt
+.mcp-venv/bin/python tools/mcp-tester.py --url http://127.0.0.1:8000/mcp hub_info
+```
+
+After read tests, optionally change the mode to `generate`, or use `off` to disable MCP. Both use the same command and `--ack-stop`. This is a private interface, not a public OAuth or multi-user service. [MCP setup, examples and security](docs/MCP.md).
+
+## 5. Maintain the installation
+
+| Operation | Command |
+|---|---|
+| Status / running versions | `bash manage.sh status` / `bash manage.sh version` |
+| Logs | `bash manage.sh logs server` |
+| Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
+| Check releases | `bash manage.sh check-update` |
+| Plan an update | `bash manage.sh update server --target v0.6.0` (after publication) |
+| Back up | `bash manage.sh backup server --ack-stop` |
+| Plan recovery | `bash manage.sh rollback server` |
+
+Pause all writes, edits and direct generator clients; finish jobs and remote cleanup before maintenance. `--ack-stop` acknowledges these conditions; it does not enforce an admission lock. Applying an update or rollback requires `--apply --ack-stop`. The selected service alone is recreated and production data is never automatically overwritten. Use the managed commands rather than bare Compose in a managed deployment. Keep private backups securely off-host.
+
+- [Deployment](docs/DEPLOYMENT.md) / [Maintenance](docs/MAINTENANCE.md) / [Backup and restore](docs/BACKUP-RESTORE.md)
+- [Security](docs/SECURITY.md) / [Native setup, development and tests](docs/DEVELOPMENT.md)
+- [Release notes](RELEASE_NOTES.md) / [Release verification](docs/RELEASE-CHECK.md)
+
+## License and citation
+
+The Hub code is [MIT licensed](LICENSE). Generators, models and third-party libraries have their own terms; see [third-party notices](THIRD-PARTY-NOTICES.md). For research use, cite the exact version via [CITATION.cff](CITATION.cff) and separately acknowledge upstream models.

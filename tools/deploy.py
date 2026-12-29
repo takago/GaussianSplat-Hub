@@ -408,8 +408,19 @@ base=f'http://127.0.0.1:{port}'
 with open_local(base+'/health',timeout=4) as r: json.load(r)
 req=urllib.request.Request(base+'/v1/info',headers={'Authorization':'Bearer '+key})
 with open_local(req,timeout=4) as r: info=json.load(r)
+if server:
+    if info.get('version') is None:raise SystemExit('Invalid Hub info')
+    # Docker Hub always includes the Viewer build. Check actual serving, not
+    # just health or file existence, under the runtime user.
+    for path,media in (('/', 'text/html'),('/docs','text/html'),('/viewer/','text/html'),('/viewer/catalog.js','javascript'),('/viewer/content-editor.js','javascript'),('/viewer/main.js','javascript'),('/viewer/viewer.css','text/css'),('/viewer/vendor/three/build/three.webgpu.js','javascript')):
+        with open_local(base+path,timeout=4) as r:
+            if r.status!=200 or media not in r.headers.get('Content-Type','') or not r.read(1):raise SystemExit('Invalid response: '+path)
+    with open_local(base+'/viewer/available',timeout=4) as r:
+        if json.load(r).get('available') is not True:raise SystemExit('Viewer unavailable')
+    with open_local(base+'/openapi.json',timeout=4) as r:
+        if '/v1/info' not in json.load(r).get('paths',{}):raise SystemExit('Invalid OpenAPI')
 if not server and (info.get('api')!='gaussiansplat.generator.v1' or not info.get('models')): raise SystemExit('No compatible generator models')
-print('Authenticated API ready' + ('' if server else ': '+', '.join(m['id'] for m in info['models'])))
+print('Authenticated API ready' + ('; WebUI, Viewer and OpenAPI ready' if server else ': '+', '.join(m['id'] for m in info['models'])))
 '''
 GPU_CHECK = "import torch; assert torch.cuda.is_available(), 'CUDA unavailable'; assert torch.cuda.is_bf16_supported(), 'BF16 unavailable'; x=torch.ones(1,device='cuda',dtype=torch.bfloat16); assert (x+x).item()==2; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))"
 
@@ -439,8 +450,12 @@ def ready(name, project, key, attempts=30):
             bindings=json.loads(docker('inspect','--format','{{json .HostConfig.PortBindings}}',ids[0],capture=True,quiet=True))
             if bindings and any(bindings.values()):
                 raise DeployError('Running container still publishes a host port; use manage.sh hide')
+        if name=='server':
+            mcp=deploy_mcp.read(sys.modules[__name__])
+            if mcp is not None:
+                deploy_mcp.probe(sys.modules[__name__],project,'generate' if mcp['GS_MCP_ENABLE_GENERATION']=='1' else 'read')
         print(f'{name}: {out.decode().strip()}');return
-    raise DeployError(f'{name}: authenticated API did not become ready; inspect manage.sh logs {name}. A changed .env may require restart.')
+    raise DeployError(f'{name}: readiness checks failed (API/WebUI/Viewer/OpenAPI for Hub); inspect manage.sh logs {name}. A changed .env may require restart.')
 
 
 REGISTER = '''import json,os,sys,urllib.request

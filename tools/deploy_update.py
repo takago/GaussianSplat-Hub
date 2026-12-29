@@ -122,13 +122,22 @@ def check_update(d,include_preview):
 
 def safe_archive(blob,dest):
     seen=set()
+    # The manager uses umask 077 to protect credentials. Keep the temporary
+    # root private, but normalize tracked source directories (including implicit
+    # parents) so Docker COPY does not preserve inaccessible root-only modes.
+    def source_directory(relative):
+        current=dest
+        for part in relative.parts:
+            current=current/part
+            current.mkdir(exist_ok=True)
+            current.chmod(0o755)
     with tarfile.open(fileobj=io.BytesIO(blob),mode='r:') as t:
         for m in t:
             p=Path(m.name)
             if p.is_absolute() or '..' in p.parts or p in seen or not (m.isfile() or m.isdir()):raise ValueError('Unsafe Git archive member')
             seen.add(p);out=dest/p
-            if m.isdir():out.mkdir(parents=True,exist_ok=True);continue
-            out.parent.mkdir(parents=True,exist_ok=True)
+            if m.isdir():source_directory(p);continue
+            source_directory(p.parent)
             with t.extractfile(m) as src,out.open('xb') as dst:
                 while chunk:=src.read(1024*1024):dst.write(chunk)
             out.chmod(0o755 if m.mode&0o111 else 0o644)

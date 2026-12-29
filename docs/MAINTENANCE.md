@@ -1,6 +1,6 @@
-# 運用管理 / Maintenance (v0.6.0-dev2)
+# 運用管理 / Maintenance (v0.6.0-dev3)
 
-本プレビュー版は既存の管理対象 Docker 構成に対する運用管理機能を提供します．v0.5.1-dev1でHub単独更新・ロールバックを実機確認済みですが，生成サービス更新と障害時復旧は実機未検証です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．各環境で隔離試験を行ってから適用してください．
+本版は既存の管理対象 Docker 構成に対する運用管理機能を提供します．v0.5.1-dev1でHub単独更新・ロールバックを実機確認済みですが，生成サービス更新と障害時復旧は実機未検証です．REST API，カタログ，生成エンジンのプロトコル，モデル形式，既存 Compose プロジェクト・ボリューム・設定ファイルは変更しません．各環境で隔離試験を行ってから適用してください．
 
 ## まず確認する / Inspect first
 
@@ -11,7 +11,7 @@ bash manage.sh status
 bash manage.sh version
 bash manage.sh check-update
 bash manage.sh check-update --include-preview
-bash manage.sh update server --target v0.5.1-preview1
+bash manage.sh update server --target v0.6.0
 ```
 
 - `version` は管理ソースのバージョンと Git HEAD，Docker コンテナの実際のイメージ ID，判明したバージョンを区別します．旧イメージで確認できない情報は `unknown` と表示します．GaussianArt の上流タグは Hub と別です．
@@ -24,17 +24,17 @@ bash manage.sh update server --target v0.5.1-preview1
 
 ```sh
 # 公開済みタグがあるときのみ（公開後）
-bash manage.sh update server --target v0.5.1-preview1
+bash manage.sh update server --target v0.6.0
 # 確認・バックアップ・個別更新の適用
-bash manage.sh update server --target v0.5.1-preview1 --apply --ack-stop
+bash manage.sh update server --target v0.6.0 --apply --ack-stop
 ```
 
 開発版を試す場合は，内容をレビュー・コミットした上で明示的にローカルタグを作成します．この方法は公開リリースの検証を省略するため，本番無人更新には利用しないでください．
 
 ```sh
-git tag v0.5.1-dev1  # レビュー・試験済みの HEAD のみ
-bash manage.sh update server --target v0.5.1-dev1 --local-tag
-bash manage.sh update server --target v0.5.1-dev1 --local-tag --apply --ack-stop
+git tag v0.6.0-dev3  # レビュー・試験済みの HEAD のみ
+bash manage.sh update server --target v0.6.0-dev3 --local-tag
+bash manage.sh update server --target v0.6.0-dev3 --local-tag --apply --ack-stop
 ```
 
 Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名に置き換えます．既存 GPU 依存関係やキャッシュは維持しますが，新しいビルドにはディスク容量とネットワーク接続が必要です．候補イメージで小規模な CUDA/BF16 試験を行いますが，GPU推論の受入試験は自動では行いません．GaussianArt は独立リポジトリの固定リビジョンを使用します．同一リビジョンなら更新不要として終了し，変更があれば本版では上流更新・ライセンス・互換性の個別レビューを要求します．
@@ -44,7 +44,7 @@ Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名
 1. Git の作業ツリー，タグ，管理対象コンテナの所有権，Compose の設定ハッシュ，ジョブ状態を検証します．ローカルタグ以外は公開リリースと `origin` のタグを照合します．`git pull` や `git reset` は使用しません．
 2. タグが指すコミットから `git archive` で一時ディレクトリにソースを展開し，別の候補イメージタグにビルドします．秘密情報やモデルキャッシュはビルドコンテキストに入れません．候補側の対象 Compose 定義が現在と異なるときは自動更新を拒否します．構成変更を伴う更新は別途移行計画が必要です．
 3. 稼働中の旧イメージに保持用タグを付け，設定と実際のコンテナの同一性を再確認します．Hub のみ停止してカタログ全体と設定をバックアップします．生成サービスの場合は設定だけをバックアップし，Hub を停止しません．
-4. `.hub/update-SERVICE.json` に復旧情報を記録し，`.hub/image-SERVICE.json` に対象イメージを固定します．対象サービスだけ `up --no-deps --no-build --pull never` で再作成します．元のマウント・公開ポート・ネットワークが一致すること，認証付き API が起動することを確認します．Hub はカタログ DB・署名鍵の論理フィンガープリントも比較します．
+4. `.hub/update-SERVICE.json` に復旧情報を記録し，`.hub/image-SERVICE.json` に対象イメージを固定します．対象サービスだけ `up --no-deps --no-build --pull never` で再作成します．元のマウント・公開ポート・ネットワークが一致すること，認証付き API が起動することを確認します．HubではWebUI・Viewerの静的ファイル・OpenAPI・有効時のMCP初期化も確認します．Hub はカタログ DB・署名鍵の論理フィンガープリントも比較します．
 5. 失敗時は旧イメージへの復帰を試みます．Hub のデータがバックアップと厳密に一致しない場合は自動復旧を拒否し，停止状態とバックアップを維持します．成功後も旧イメージは削除しません．
 
 `update` は管理用 Git HEAD や他のサービスの Compose 定義を変更しません．`image-SERVICE.json` があるサービスの再作成では固定済みイメージを使用し，イメージがない場合は pull しません．手動の `docker compose` はこの追加ファイルを自動で読まないため，管理対象環境では `manage.sh` を利用してください．コンテナをアンインストールしても，保持用イメージと復旧情報は残ります．再導入前には内容をレビューしてください．
@@ -74,3 +74,5 @@ bash manage.sh rollback server --apply --ack-stop
 3. Hub だけを更新し，それ以外のコンテナ ID が維持されていることを確認．WebUI，認証，既存作品の閲覧・署名付き配信，登録済み生成サービスを確認．
 4. 個別生成エンジンは必要な場合だけ更新し，他のコンテナ ID が変わらないことを確認．SPZ/GLB の生成と登録を実機確認する．
 5. 隔離環境でビルド失敗・起動失敗・管理コマンド中断・復旧のテストを行う．本番環境で故意の障害注入はしない．
+
+以前のイメージにWebUI権限不具合が残っている場合，旧イメージの復帰自体は成功しても新しい正常性確認に失敗することがあります．`recovery-required` のまま保留し，実行中のイメージとログを確認してください．応急処置はコンテナ再作成で失われます．本版はアプリケーションのソース・静的ファイルの権限のみ正規化し，永続ボリュームや秘密情報の権限は変更しません．

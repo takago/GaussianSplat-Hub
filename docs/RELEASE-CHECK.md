@@ -1,8 +1,27 @@
-# v0.6.0-dev2 development verification
+# v0.6.0 release verification
 
-Base: dev1 on official v0.5.1-preview1. Publication is disabled. Base Compose files must remain unchanged for image-only updates.
+Final development build `v0.6.0-dev3`; target regular release `v0.6.0`. Do not publish before acceptance. Base Compose files must remain unchanged for image-only updates. Use a reviewed Git checkout, not the live volume, for development tests.
 
-- Run `PYTHON=python bash publish.sh prepare --allow-missing-spz` (omit flag with official encoder). Full CPU/JS, Viewer build and inventory required.
-- In a test venv install `requirements-dev.txt` and `requirements-mcp.txt` together; run `python tools/test-mcp-sdk.py` and `python tools/test-mcp-sdk.py --embedded` (disposable actual SDK/Uvicorn/Hub, both read/generate). The CPU suite uses substitute ASGI SDK fixture; not a protocol test.
-- Follow [MCP migration](MCP.md) in a disposable managed deployment before production. Verify Hub-only update, embedded disabled/read/generate/off, auth rejection, existing REST and WebUI, generator containers unchanged, original sidecar stopped only after success. Verify real circle/free and image jobs, result retrieval and cancellation. Test configuration failure in disposable environment. Preserve port, volumes, keys and settings. Do not paste secrets or publish plaintext bearer ingress.
-- Run `make examples-check`, C# compilation and actual REST example smoke as appropriate. Existing isolated backup restore and generator update/failed recovery acceptance remain pending.
+## Local checks (artemis or another development host)
+
+```bash
+python3 -m venv .mcp-venv
+.mcp-venv/bin/python -m pip install -r requirements-dev.txt -r requirements-mcp.txt
+.mcp-venv/bin/python tools/test-mcp-sdk.py
+.mcp-venv/bin/python tools/test-mcp-sdk.py --embedded
+make examples-check PYTHON=.mcp-venv/bin/python
+# C# requires .NET 10 SDK.
+dotnet build examples/csharp
+PYTHON=.mcp-venv/bin/python bash publish.sh prepare --allow-missing-spz
+```
+
+`--allow-missing-spz` is for development testing only. A regular release must install the pinned encoder (`requirements-convert.txt`, see DEVELOPMENT.md) and run `prepare` without that flag. Review the exact commit and full regression results. The CPU suite tests substitute SDK dispatch as well; it does not replace the official SDK test. Run `python tools/test-rest-examples.py --csharp` after building examples, with disposable mock services.
+
+## Deployment acceptance (michael or isolated equivalent)
+
+- Finish all client jobs and remote cleanup, pause writes and direct generator clients, verify backup. Confirm scope and image IDs with `manage.sh version`.
+- Update the Hub only from the reviewed dev3 local tag. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
+- Verify existing SPZ/GLB delivery and actual browser rendering. With generation explicitly enabled, use MCP Tester to create a GaussianArt circle, LLM free art if configured, an Idol Object and a UniSHARP Scene; check job completion and catalogue results. Test read/off/generate mode and denial as appropriate. Check no old MCP container is running. Do not publish credentials.
+- Test backup restore to an isolated volume and verify contents/signature. Review failure recovery on a disposable installation: a deliberately bad candidate should not commit; recovery must not overwrite production data. Generator-image updates require their own deployment-specific acceptance and are not needed just to upgrade the Hub. Record hardware/versions, results and any remaining limitations.
+
+No automated tests can prove all GPU, TLS and browser environments. Do not claim untested functionality as verified. The final release script requires an explicit operator acceptance flag; it cannot perform real GPU/production tests itself.

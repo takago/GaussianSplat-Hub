@@ -20,7 +20,7 @@ Tests include signed model roundtrips, malformed models/images, distinct keys an
 
 ## Roadmap
 
-Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display before a non-preview release. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt v0.1.5 free/circle integration, capability-driven UI and explicit release sample import are included; see [v0.4.0-dev2](V040-DEV2.md). Multi-view reconstruction remains future work.
+Validate real GPU inference, dependency builds, geometry, remote HTTPS and Quest display on the intended deployment; record actual coverage and limitations. Keep generator implementations replaceable; no remote process management or GPU scheduling in the catalogue. GaussianArt v0.1.5 free/circle integration, capability-driven UI and explicit release sample import are included; see [v0.4.0-dev2](V040-DEV2.md). Multi-view reconstruction remains future work.
 
 ## Browser Viewer
 
@@ -32,8 +32,29 @@ Run `npm ci --ignore-scripts --no-audit --no-fund` and `npm test` in web-viewer;
 
 Run `python -m pytest -q tests/test_deploy.py tests/test_maintenance.py tests/test_art_llm.py` for the focused maintenance suite. Its Docker orchestration tests use mocks; the actual SQLite/archive integrity tests use local fixtures. Do not confuse these with Docker/GPU acceptance.
 
-Server, generator API and browser logic remain unchanged except for version strings. Broad refactoring of job dispatch, Viewer and model dependencies is intentionally deferred to avoid coupling it with deployment/recovery changes. Historical design documents remain for reproducibility.
+The existing REST/Generator API wire contract and persistent format are unchanged; embedded MCP, WebUI status and operational readiness are separate layers. Broad refactoring of job dispatch, Viewer and model dependencies is intentionally deferred to avoid coupling it with deployment/recovery changes. Historical design documents remain for reproducibility.
 
 ## REST examples and optional MCP
 
 See [examples](../examples/README.md) and [MCP](MCP.md). `server/api_docs.py` documents the existing wire contract without response filtering; `hub_mcp` uses only REST; `server/mcp_integration.py` embeds it via ASGI when explicitly enabled. Run `python -m pytest -q tests/test_api_docs.py tests/test_mcp_adapter.py tests/test_embedded_mcp.py`; actual SDK tests are separate in `tools/test-mcp-sdk.py`.
+
+## Native Hub (no Docker)
+
+Use Python 3.12 or 3.13 and Node.js 22+ for building the Viewer. Install system `libzstd1`, `python3-venv`, and for SPZ conversion, Git/CMake/C++/zlib and zstd development packages. On Debian/Ubuntu-based Linux:
+
+```bash
+sudo apt install python3-venv libzstd1 git build-essential cmake zlib1g-dev libzstd-dev
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+# Optional: enable MCP by installing requirements-mcp.txt and setting private variables from MCP.md.
+# For conversion/full encoder tests (requires pinned upstream source):
+# CMAKE_ARGS="-Dzstd_DIR=$(pwd)/tools/cmake/zstd -DSPZ_BUILD_TOOLS=OFF" python -m pip install -r requirements-convert.txt
+(cd web-viewer && npm ci --ignore-scripts --no-audit --no-fund)
+python web-viewer/install.py
+bash tools/init-env.sh
+set -a; source .env; set +a
+make run PYTHON=python
+```
+
+Open http://127.0.0.1:8000/ and use the private Hub key. The native catalogue uses `data/` unless `GS_DATA_DIR` is set. The managed Docker update commands do not manage native processes. Do not copy or migrate data while the server is writing.

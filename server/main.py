@@ -90,7 +90,7 @@ def create_app(config=None):
     @app.get('/health')
     def health():return {'status':'ok','version':__version__}
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
-    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+    def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__).replace('@@MCP_MODE@@', ('生成可能' if cfg.mcp_enable_generation else '読み取り') if cfg.mcp_enabled else '無効'),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
     def info():return {'version':__version__,'viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])

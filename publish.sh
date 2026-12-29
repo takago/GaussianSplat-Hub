@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Publish a reviewed source-only preview; never force-push or touch live data.
+# Development verification; never push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.6.0-dev2
+tag=v0.6.0-dev3
 base=9188384ca1722e9dfe6a45488df1149aae67c068
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
@@ -13,8 +13,8 @@ bash publish.sh --check-origin
 bash publish.sh prepare [--allow-missing-spz]
 publish: disabled for development builds.
 prepare: local source/test checks; never pushes. Use --allow-missing-spz only
-         for the source preview if the official encoder is not installed.
-publish: disabled until MCP SDK and Docker acceptance and a reviewed preview.
+         for development testing if the official encoder is not installed.
+publish: disabled until MCP SDK and Docker acceptance and a reviewed regular release.
 HELP
 exit 0;; esac
 shift
@@ -72,7 +72,7 @@ if [[ $mode == prepare ]]; then
   echo "Prepared locally; nothing pushed. Commit: $head"
   echo 'Complete docs/RELEASE-CHECK.md before publishing.'; exit 0
 fi
-[[ $tag != *-dev* ]] || fail 'Development build: publication disabled until a reviewed preview version is prepared'
+[[ $tag != *-dev* ]] || fail 'Development build: publication disabled until a reviewed regular release is prepared'
 [[ -f $state && $(cat "$state") == "$head" ]] || fail 'Run prepare for current HEAD first'
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote

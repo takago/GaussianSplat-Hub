@@ -130,25 +130,15 @@ def build_sdk_app(settings,transport=None):
     server=build_server(settings,transport)
     return server.streamable_http_app(stateless_http=True,json_response=True,max_request_body_size=4*1024**2)
 
-def build_http_app(settings,transport=None):
-    return PrivateHTTP(build_sdk_app(settings,transport),settings)
-
-
 def main():
     parser=argparse.ArgumentParser(description='Private GaussianSplat-Hub MCP adapter')
-    parser.add_argument('--transport',choices=('stdio','streamable-http'),default='stdio')
-    parser.add_argument('--port',type=int,default=27751)
-    args=parser.parse_args()
+    parser.add_argument('--transport',choices=('stdio',),default='stdio',help='Client-side stdio bridge; HTTP is embedded in Hub')
+    parser.parse_args()
     logging.getLogger('httpx').setLevel(logging.WARNING)
     logging.getLogger('httpcore').setLevel(logging.WARNING)
     try:
         settings=Settings.env()
-        if args.transport=='stdio':
-            build_server(settings).run(transport='stdio')
-        else:
-            if not 1<=args.port<=65535:parser.error('Invalid port')
-            import uvicorn
-            uvicorn.run(build_http_app(settings),host='127.0.0.1',port=args.port,workers=1,proxy_headers=False,access_log=False,limit_concurrency=32)
+        build_server(settings).run(transport='stdio')
     except HubError as exc:parser.exit(1,f'MCP configuration: {exc}\n')
 
 

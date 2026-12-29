@@ -23,7 +23,11 @@ WORKDIR /app
 COPY server ./server
 COPY hub_mcp ./hub_mcp
 COPY --from=webbuild /src/web-viewer/dist ./server/web/viewer-dist
+# Only immutable application code/static assets; never change /data or secrets.
+RUN chmod -R a+rX,go-w /app/server /app/hub_mcp
 ENV GS_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER gs
+# Fail the build as the actual runtime UID if static assets are inaccessible.
+RUN python -c "from pathlib import Path; import os; root=Path('/app/server/web'); paths=[root/'index.html',root/'viewer-catalog.js',root/'content-editor.js',root/'viewer-dist/index.html',root/'viewer-dist/main.js',root/'viewer-dist/vendor/three/build/three.webgpu.js']; assert all(p.is_file() and os.access(p,os.R_OK) for p in paths); assert all(os.access(p,os.R_OK | (os.X_OK if p.is_dir() else 0)) for p in root.rglob('*'))"
 EXPOSE 8000
 CMD ["python","-m","uvicorn","server.main:create_app","--factory","--host","0.0.0.0","--port","8000","--workers","1","--limit-concurrency","16","--no-proxy-headers"]

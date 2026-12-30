@@ -1,4 +1,6 @@
-# GaussianSplat-Hub v0.7.1
+# GaussianSplat-Hub v0.7.2
+
+Hubが生成モデルを自動発見し，最後に検証したモデル一覧をSQLiteに保持します．接続期限切れ・障害・再起動で一覧が消えることはありません．WebUIの生成名への日時付加は既定で有効です．同名作品・処理中ジョブとの重複は生成前に拒否します．既存のREST API v1を維持します．v0.7.1から管理機能で更新する際は，先にv0.7.2の管理スクリプトを含むレビュー済みソースへ切り替えてください．[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -38,7 +40,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.1 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.2 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -136,7 +138,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.1` |
+| 更新計画 | `bash manage.sh update server --target v0.7.2` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

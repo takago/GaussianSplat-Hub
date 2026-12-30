@@ -7,7 +7,7 @@ from test_jobs import FakeRemote, new_service, submit, job
 from test_content_edit import edit, manifest, upload
 
 
-def test_mock_duplicate_publication_fails_and_result_kind_follows_move(tmp_path,monkeypatch):
+def test_mock_duplicate_admission_fails_and_result_kind_follows_move(tmp_path,monkeypatch):
     app=create_app(Config(tmp_path,KEY,enable_mock=True));c=TestClient(app)
     sid=new_service(c).json()['id']
     remote=FakeRemote('mock',{'content':spz_data(n=25)})
@@ -21,12 +21,7 @@ def test_mock_duplicate_publication_fails_and_result_kind_follows_move(tmp_path,
     assert n['id']==id and c.get('/v1/objects/'+id,headers=AUTH).status_code==404
     # The intended object name is now occupied by a manual upload.
     assert upload(c,'[MOCK] Test content').status_code==201
-    second=submit(c,sid);assert second.status_code==202
-    second_id=second.json()['id']
-    for _ in range(4):
-        app.state.dispatch_once()
-        if job(c,second_id)['status']=='failed':break
-    failed=job(c,second_id)
-    assert failed['status']=='failed' and failed['error']=='duplicate_content_name'
+    second=submit(c,sid);assert second.status_code==409
+    assert remote.submits==1
     assert c.get('/v1/objects',headers=AUTH).json()['total']==1
     assert c.get('/v1/scenes',headers=AUTH).json()['total']==1

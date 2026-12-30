@@ -24,8 +24,10 @@ from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, CATAL
                                  PHASES, TERMINAL, parameters, validate_image, model_info, art_job_parameters,
                                  TEXT_MODELS, CIRCLE_MODELS, QUALITY_BUDGETS, MAX_ART_RESULT)
 from .ai_services import AIClient, AIError, assigned, validate_generated_image
-from .ai_schema import upgrade as upgrade_ai_schema
+from .ai_schema import upgrade as upgrade_ai_schema, upgrade_generator_registry
 from .generator_client import GeneratorClient, ProtocolError, validate_origin, validate_key, validate_remote_id
+from .generator_registry import Registry, invalidate
+from .content_edit import ensure_unique, validate_name, generated_name
 
 LOG=logging.getLogger('gs-dispatch')
 
@@ -79,8 +81,10 @@ def initialize_job_schema(c):
         # A pre-upgrade running job may already have sent the legacy client ID.
         c.execute("UPDATE jobs SET remote_policy='client' WHERE status='running' AND remote_accepted=0")
     cols_service={r[1] for r in c.execute('PRAGMA table_info(generation_services)')}
-    if 'accept_nc' not in cols_service:c.execute('ALTER TABLE generation_services ADD COLUMN accept_nc INTEGER NOT NULL DEFAULT 0')
-    c.execute("UPDATE generation_services SET accept_nc=1 WHERE model='unisharp'")
+    if 'accept_nc' not in cols_service:
+        c.execute('ALTER TABLE generation_services ADD COLUMN accept_nc INTEGER NOT NULL DEFAULT 0')
+        c.execute("UPDATE generation_services SET accept_nc=1 WHERE model='unisharp'")
+    upgrade_generator_registry(c)
     c.execute('CREATE INDEX IF NOT EXISTS jobs_dispatch ON jobs(service_id,status,created)')
     # Old leases have no meaning in Generator API v1. Keep old columns on
     # upgraded databases (no destructive schema rewrite); new DBs omit them.
@@ -105,7 +109,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         for suffix in ('','-wal','-shm'):
             p=cfg.root/('catalog.sqlite3'+suffix)
             if p.exists():p.chmod(0o600)
-    seen={};capabilities={};discovered={};seen_lock=threading.RLock();wake=threading.Event();stop=threading.Event();dispatch_lock=threading.Lock()
+    wake=threading.Event();stop=threading.Event();dispatch_lock=threading.Lock()
 
     def get(c,id):
         r=c.execute('SELECT * FROM jobs WHERE id=?',(str(id),)).fetchone()
@@ -133,39 +137,27 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         return {k:v for k,v in models.items() if (cfg.enable_mock or not v['mock']) and (accept_noncommercial or not v['noncommercial'])}
     def allowed_models(r,models):
         return filter_models(models,r['accept_nc'])
-    def service_public(r):
-        if r['model']=='*':
-            with seen_lock:
-                status,last=seen.get(r['id'],('unknown',0));models,checked=discovered.get(r['id'],({},0))
-            if time.monotonic()-last>60:status='unknown'
-            available=status=='online' and time.monotonic()-checked<=60
-            return {'id':r['id'],'name':r['name'],'url':r['url'],'model':None,'models':list(models.values()) if available else [],
-                    'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),'online':status=='online','connection':status,'available':bool(models) and available}
-        with seen_lock:
-            status,last=seen.get(r['id'],('unknown',0))
-            schema,checked=capabilities.get(r['id'],(None,0))
-        if time.monotonic()-last>60:status='unknown'
-        if time.monotonic()-checked>60 or status!='online':schema=None
-        capability=model_info(r['model'])
-        return {'id':r['id'],'name':r['name'],'url':r['url'],'model':r['model'],'kind':capability['kind'],
-                'input':capability['input'],'format':capability['format'],
-                'mock':capability['mock'],'noncommercial':capability['noncommercial'],'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),
-                'online':status=='online','connection':status,'parameters':schema,
-                'available':capability['input']=='image' or schema is not None}
-    def observe(id,status,*,schema=None,models=None):
-        with seen_lock:
-            seen[id]=(status,time.monotonic())
-            if models is not None:discovered[id]=(models,time.monotonic())
-            elif status!='online':discovered.pop(id,None)
-            if schema is not None:capabilities[id]=(schema,time.monotonic())
-            elif status!='online':capabilities.pop(id,None)
-    def observe_current(s,status,**kwargs):
-        # A concurrent edit must not repopulate capabilities for the old URL.
-        with seen_lock, closing(connect()) as c:
-            current=c.execute('SELECT * FROM generation_services WHERE id=?',(s['id'],)).fetchone()
-            if current is None or dict(current)!=dict(s):return False
-            observe(s['id'],status,**kwargs);return True
     def client(s):return GeneratorClient(s['url'],s['api_key'],bool(s['allow_http']))
+    registry=Registry(connect,client,allowed_models)
+    def service_public(r):
+        models,state=registry.read(r)
+        base={'id':r['id'],'name':r['name'],'url':r['url'],'model':None if r['model']=='*' else r['model'],
+              'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),**state}
+        if r['model']=='*':
+            return {**base,'models':list((models or {}).values()),'available':bool(models),'registered':True}
+        capability=model_info(r['model'])
+        schema=(models or {}).get(r['model'],{}).get('parameters')
+        permitted=bool(allowed_models(r,{r['model']:capability}))
+        return {**base,'kind':capability['kind'],'input':capability['input'],'format':capability['format'],
+                'mock':capability['mock'],'noncommercial':capability['noncommercial'],'parameters':schema,
+                'registered':True,'available':permitted and (models is None or r['model'] in models) and (capability['input']=='image' or schema is not None)}
+    def refresh_registry_once():
+        with closing(connect()) as c:
+            rows=c.execute('SELECT * FROM generation_services ORDER BY id').fetchall()
+        for s in rows:
+            if stop.is_set():break
+            if registry.due(s):registry.refresh(s)
+    app.state.refresh_registry_once=refresh_registry_once
     def finish_error(id,code):
         with closing(connect()) as c:
             c.execute("UPDATE jobs SET status='failed',phase='failed',error=?,updated=?,cleanup=CASE WHEN status='running' THEN 1 ELSE cleanup END WHERE id=? AND status IN ('queued','running')",(code,time.time(),id));c.commit()
@@ -224,7 +216,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     source=work/'thumbnail.png';source.rename(work/'remote-thumbnail')
                     with (work/'remote-thumbnail').open('rb') as f:thumbnail_upload(UploadFile(f,filename='thumbnail.png'),work)
                     (work/'remote-thumbnail').unlink()
-                name=('[MOCK] '+r['name'])[:200] if mock else r['name']
+                name=generated_name(g,r['name'])
                 description='TEST ONLY: pre-existing SPZ fixture, not generated from input.' if mock else ('Generated by Idol.' if g=='idol' else 'Generated by UniSHARP (Insta360 Research; CC BY-NC 4.0 model). Source-centered RDF; camera is a virtual reference, not calibration. https://github.com/Insta360-Research-Team/UniSHARP')
                 if capability['input']=='text':description='Generated by GaussianArt.'
                 if 'thumbnail' in files and not mock and capability['input']=='image':description+=' Thumbnail is the prepared input, not a rendered view.'
@@ -249,7 +241,12 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 if r['generator'] in MOCKS and not cfg.enable_mock:finish_error(id,'mock_disabled');return
                 if r['deadline']<=time.time():finish_error(id,'remote_submission_uncertain' if r['remote_policy']=='server' and not r['remote_accepted'] else 'generation_timeout');return
                 if not r['remote_accepted']:
-                    schema=remote.probe(r['generator'])
+                    with registry.lock(s):
+                        models=registry.discover(s,remote)
+                        registry.record(s,'online',models=models)
+                        if r['generator'] not in models:
+                            finish_error(id,'generator_model_unavailable');return
+                        schema=models[r['generator']].get('parameters')
                     params=json.loads(r['params'])
                     if r['generator'] in TEXT_MODELS:
                         if schema is None or set(params)-set(schema):
@@ -265,7 +262,6 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                         c.execute('BEGIN IMMEDIATE');current=get(c,id)
                         if current['status']!='running':return
                         c.execute('UPDATE jobs SET remote_policy=?,submit_until=? WHERE id=?',(policy,until,id));c.commit()
-                    observe(s['id'],'online',schema=schema)
                     state=remote.submit(id,r['generator'],params,root/id/'input.image')
                     if state.get('model')!=r['generator']:raise ProtocolError('Mismatched job identity')
                     rid=validate_remote_id(state.get('id'),policy,id)
@@ -277,7 +273,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 else:
                     rid=validate_remote_id(r['remote_id'],r['remote_policy'] or 'client',id)
                     state=remote.status(rid)
-                observe(s['id'],'online')
+                registry.record(s,'online')
                 if state.get('id')!=rid or state.get('model')!=r['generator']:raise ProtocolError('Mismatched job identity')
                 status=state.get('status');phase=state.get('phase')
                 if status=='completed':
@@ -297,13 +293,13 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 else:raise ProtocolError('Invalid remote state')
         except httpx.HTTPStatusError as e:
             code=e.response.status_code
-            observe(s['id'],'error')
+            registry.record(s,'error',error='generator_http_'+str(code))
             if code==404 and r['remote_accepted']:finish_error(id,'remote_job_lost')
             elif code in (400,401,403,404,409,413,415,422) or 300<=code<400:finish_error(id,'remote_rejected')
             # Busy or transient server errors retry the same UUID until timeout.
-        except httpx.HTTPError:observe(s['id'],'offline')
+        except httpx.HTTPError:registry.record(s,'offline',error='generator_connection_failed')
         except (ProtocolError,FormatError,ValueError,KeyError,TypeError,IndexError,OverflowError,Image.DecompressionBombError):
-            observe(s['id'],'error');finish_error(id,'invalid_remote_result')
+            registry.record(s,'error',error='incompatible_generator_api');finish_error(id,'invalid_remote_result')
         except HTTPException as e:
             if e.status_code==409 and e.detail=='Duplicate content name':finish_error(id,'duplicate_content_name')
             elif e.status_code!=409:finish_error(id,'registration_failed')
@@ -397,8 +393,15 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     ai_wake.wait(1);ai_wake.clear()
             thread=threading.Thread(target=loop,name='gs-dispatch',daemon=True);thread.start()
             ai_thread=threading.Thread(target=ai_loop,name='gs-image-preparation',daemon=True);ai_thread.start()
+            def registry_loop():
+                while not stop.is_set():
+                    try:refresh_registry_once()
+                    except Exception:LOG.error('Generator discovery iteration failed')
+                    stop.wait(2)
+            registry_thread=threading.Thread(target=registry_loop,name='gs-generator-discovery',daemon=True);registry_thread.start()
             try:yield
-            finally:stop.set();wake.set();ai_wake.set();thread.join(timeout=3);ai_thread.join(timeout=3)
+            finally:
+                stop.set();wake.set();ai_wake.set();thread.join(timeout=3);ai_thread.join(timeout=3);registry_thread.join(timeout=3)
     app.router.lifespan_context=lifespan
 
     @app.get('/v1/services',dependencies=[Depends(authorize)])
@@ -444,8 +447,9 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                         raise HTTPException(409,'Finish active jobs and remote cleanup before consolidating')
                     if any(x['accept_nc'] for x in existing) and not req.accept_noncommercial:raise HTTPException(422,'Accept existing UniSHARP non-commercial license first')
                     for sid in ids[1:]:
-                        c.execute('UPDATE jobs SET service_id=? WHERE service_id=?',(id,sid));c.execute('DELETE FROM generation_services WHERE id=?',(sid,))
-                    c.execute("UPDATE generation_services SET model='*',name=?,accept_nc=? WHERE id=?",(req.name.strip(),int(req.accept_noncommercial),id))
+                        c.execute('UPDATE jobs SET service_id=? WHERE service_id=?',(id,sid));invalidate(c,sid);c.execute('DELETE FROM generation_services WHERE id=?',(sid,))
+                    invalidate(c,id)
+                    c.execute("UPDATE generation_services SET model='*',name=?,accept_nc=?,config_revision=config_revision+1 WHERE id=?",(req.name.strip(),int(req.accept_noncommercial),id))
                 else:
                     if c.execute('SELECT count(*) FROM generation_services').fetchone()[0]>=16:raise HTTPException(429,'Too many generation services')
                     id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc) VALUES (?,?,?,?,?,?,?)',(id,req.name.strip(),url,'*',key,int(req.allow_http),int(req.accept_noncommercial)))
@@ -454,7 +458,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 if any(x['model'] in ('*',req.model) for x in existing):raise HTTPException(409,'Service already registered')
                 id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc) VALUES (?,?,?,?,?,?,?)',(id,req.name.strip(),url,req.model,key,int(req.allow_http),int(req.accept_noncommercial)))
             c.commit();row=get_service(c,id)
-        if req.model is None:observe(id,'online',models=models)
+        if req.model is None:registry.record(row,'online',models=models)
         return service_public(row)
     @app.post('/v1/services/{id}/settings',dependencies=[Depends(authorize)])
     def edit_service(id:uuid.UUID,req:ServiceEdit):
@@ -474,32 +478,23 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 except ValueError as e:raise HTTPException(422,str(e)) from None
                 peers=c.execute('SELECT * FROM generation_services WHERE url=? AND id<>?',(url,str(id))).fetchall()
                 if any(x['model']=='*' or old['model']=='*' or x['model']==old['model'] or x['api_key']!=key or bool(x['allow_http'])!=req.allow_http for x in peers):raise HTTPException(409,'Conflicting generator registration at this endpoint')
-                c.execute('UPDATE generation_services SET name=?,url=?,api_key=?,allow_http=?,accept_nc=? WHERE id=?',(req.name.strip(),url,key,int(req.allow_http),int(req.accept_noncommercial),str(id)))
+                changed=(url,key,int(req.allow_http),int(req.accept_noncommercial))!=(old['url'],old['api_key'],old['allow_http'],old['accept_nc'])
+                if changed:invalidate(c,str(id))
+                c.execute('UPDATE generation_services SET name=?,url=?,api_key=?,allow_http=?,accept_nc=?,config_revision=config_revision+? WHERE id=?',(req.name.strip(),url,key,int(req.allow_http),int(req.accept_noncommercial),int(changed),str(id)))
                 c.commit();row=get_service(c,id)
-            with seen_lock:
-                seen.pop(str(id),None);capabilities.pop(str(id),None);discovered.pop(str(id),None)
             return service_public(row)
         finally:dispatch_lock.release()
     @app.post('/v1/services/{id}/test',dependencies=[Depends(authorize)])
     def test_service(id:uuid.UUID):
         with closing(connect()) as c:s=get_service(c,id)
-        try:
-            with client(s) as remote:
-                if s['model']=='*':
-                    models=allowed_models(s,remote.discover());observe_current(s,'online',models=models)
-                else:
-                    schema=remote.probe(s['model']);observe_current(s,'online',schema=schema)
-        except httpx.HTTPError:observe_current(s,'offline')
-        except (ProtocolError,ValueError):observe_current(s,'error')
+        registry.refresh(s,force=True)
         with closing(connect()) as c:return service_public(get_service(c,id))
     @app.delete('/v1/services/{id}',dependencies=[Depends(authorize)])
     def delete_service(id:uuid.UUID):
         with closing(connect()) as c:
             c.execute('BEGIN IMMEDIATE');get_service(c,id)
             if c.execute("SELECT 1 FROM jobs WHERE service_id=? AND status IN ('queued','running')",(str(id),)).fetchone():raise HTTPException(409,'Cancel active jobs before deleting service')
-            c.execute('DELETE FROM generation_services WHERE id=?',(str(id),));c.execute('UPDATE jobs SET cleanup=0 WHERE service_id=?',(str(id),));c.commit()
-        with seen_lock:
-            seen.pop(str(id),None);capabilities.pop(str(id),None);discovered.pop(str(id),None)
+            invalidate(c,str(id));c.execute('DELETE FROM generation_services WHERE id=?',(str(id),));c.execute('UPDATE jobs SET cleanup=0 WHERE service_id=?',(str(id),));c.commit()
         return {'deleted':str(id)}
     @app.get('/v1/generators',dependencies=[Depends(authorize)])
     def generators():
@@ -528,26 +523,28 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                prompt:str|None=Form(None,max_length=8192),quality:str|None=Form(None,max_length=16),
                style:str|None=Form(None,max_length=16),text:str|None=Form(None,max_length=64),
                center_text:str|None=Form(None,max_length=64),repeat:int|None=Form(None),model:str|None=Form(None,max_length=32),fields:set=Depends(job_fields)):
-        name=name.strip()
-        if not name:raise HTTPException(422,'Invalid name')
+        name=validate_name(name)
         with closing(connect()) as c:s=get_service(c,service_id)
         if s['model']=='*':
-            available={m['id']:m for m in service_public(s)['models']}
             if model not in MODELS:raise HTTPException(422,'Unsupported generation model')
-            # A long editing session can outlive the capability cache. Refresh
-            # on admission rather than discarding the user's input.
-            if not available:
-                try:
-                    with client(s) as remote:available=allowed_models(s,remote.discover())
-                    observe_current(s,'online',models=available)
-                except httpx.HTTPError:raise HTTPException(502,'Generator connection failed') from None
-                except (ProtocolError,ValueError):raise HTTPException(422,'Incompatible Generator API') from None
-            if model not in available:raise HTTPException(422,'Select an advertised model; refresh service first')
             selected=model
         else:
             if model is not None and model!=s['model']:raise HTTPException(422,'Wrong model for service')
             selected=s['model']
-        if selected in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock disabled')
+        # Fast rejection before any discovery or paid/GPU work; repeated under
+        # the final write transaction to reserve the name without a race.
+        with closing(connect()) as c:ensure_unique(c,MODELS[selected]+'s',generated_name(selected,name))
+        if s['model']=='*' or selected in TEXT_MODELS:
+            available,state=registry.read(s)
+            if registry.due(s,admission=True):
+                available,state=registry.refresh(s)
+            if state['connection']!='online':raise HTTPException(502,'Generator unavailable: '+(state['last_error'] or state['connection']))
+            if selected not in (available or {}):raise HTTPException(422,'Selected model is not advertised by generator')
+        else:
+            # Preserve legacy explicit image registrations' durable offline queue.
+            # The dispatcher probes before remote submission as in v0.7.1.
+            available={}
+        if not allowed_models(s,{selected:model_info(selected)}):raise HTTPException(422,'Model disabled or license not accepted')
         text_input=model_info(selected)['input']=='text'
         try:
             if text_input:
@@ -555,7 +552,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 if fields-allowed:raise ValueError('Fields not allowed for text generation model')
                 params=art_job_parameters(selected,prompt=prompt,quality=quality,seed=seed,
                                           style=style,text=text,center_text=center_text,repeat=repeat)
-                schema=(available.get(selected,{}).get('parameters') if s['model']=='*' else service_public(s)['parameters'])
+                schema=(available or {}).get(selected,{}).get('parameters')
                 if schema is not None and set(params)-set(schema):raise ValueError('Parameters unavailable on generator; refresh connection')
             else:
                 if fields-image_fields or (image is None)==(source_prompt is None):raise ValueError('Provide exactly one image or source_prompt')
@@ -576,7 +573,8 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     except (OSError,ValueError,SyntaxError,Image.DecompressionBombError,Image.DecompressionBombWarning):raise HTTPException(422,'Invalid input image') from None
                 with closing(connect()) as c:
                     c.execute('BEGIN IMMEDIATE');current_service=get_service(c,service_id)
-                    if dict(current_service)!=dict(s):raise HTTPException(409,'Generator settings changed; retry submission')
+                    if current_service['config_revision']!=s['config_revision']:raise HTTPException(409,'Generator settings changed; retry submission')
+                    ensure_unique(c,MODELS[selected]+'s',generated_name(selected,name))
                     if c.execute('SELECT count(*) FROM jobs').fetchone()[0]>=MAX_JOBS or c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=MAX_PENDING:raise HTTPException(429,'Job capacity reached')
                     ai=llm=None
                     if source_prompt is not None:

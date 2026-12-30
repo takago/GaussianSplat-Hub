@@ -132,7 +132,7 @@ class HubClient:
         return {'items':[self.service_summary(s) for s in result['items']]}
     @staticmethod
     def service_summary(s):
-        return {k:s[k] for k in ('id','name','model','models','connection','available','kind','input','format','parameters','mock','noncommercial') if k in s}
+        return {k:s[k] for k in ('id','name','model','models','connection','available','online','registered','last_checked_at','last_discovered_at','model_info_stale','last_error','kind','input','format','parameters','mock','noncommercial') if k in s}
     def refresh(self,id):return self.service_summary(self.request('POST','/v1/services/'+uid(id)+'/test',json={}))
     def generators(self):
         result=self.request('GET','/v1/generators')

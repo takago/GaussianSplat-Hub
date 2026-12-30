@@ -83,7 +83,7 @@ For an MCP host that only supports stdio, retain the lightweight client-side bri
 | submit_image_job | Image models, raw base64 (decoded <=2 MiB) | opt-in |
 | cancel_job | Cancel job; explicit confirm=true | opt-in |
 
-Use `list_services`, `refresh_service` for intended service, then `list_generators` to select service/model pair. `submit_*` returns after admission, not inference. `get_job` polls existing REST state. Do not blindly retry ambiguous submissions. When completed, use `result.kind` (pluralize) and `result.id` with `get_content`; download binaries via authenticated REST. No automatic large asset transfer, arbitrary file reads or network fetches. Images for MCP must be raw base64, not data URLs; REST multipart is preferred for large images or XR. No new API/DB fields needed.
+Use `list_generators` to select a registered service/model pair. `list_services` and optional `refresh_service` diagnose connection failures; discovery is automatic. `submit_*` returns after admission, not inference. `get_job` polls existing REST state. Do not blindly retry ambiguous submissions. When completed, use `result.kind` (pluralize) and `result.id` with `get_content`; download binaries via authenticated REST. No automatic large asset transfer, arbitrary file reads or network fetches. Images for MCP must be raw base64, not data URLs; REST multipart is preferred for large images or XR. v0.7.2 also returns the persisted model and connection metadata exposed by REST.
 
 ## Verification / remaining work
 

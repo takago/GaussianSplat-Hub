@@ -56,12 +56,12 @@ def build_server(settings,transport=None):
 
     @server.tool(annotations=refresh)
     async def refresh_service(service_id:str)->dict:
-        """Probe an existing registered generator to refresh the short-lived model capability cache. Does not register or start services."""
+        """Probe an existing registered generator to refresh durable model information and connection state. Does not register or start services."""
         return await invoke(client.refresh, service_id)
 
     @server.tool(annotations=read)
     async def list_generators()->dict:
-        """List advertised service/model pairs. If missing, call list_services and refresh_service explicitly."""
+        """List advertised service/model pairs. Discovery is automatic; connection state is independent of the registered model list."""
         return await invoke(client.generators)
 
     @server.tool(annotations=read)

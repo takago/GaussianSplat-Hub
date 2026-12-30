@@ -90,7 +90,7 @@ def test_capability_change_before_dispatch(tmp_path,monkeypatch):
 def test_unadvertised_model(tmp_path,monkeypatch):
     remote=Art013();remote.advertise=False;app,c,sid=setup(tmp_path,monkeypatch,remote)
     assert probe(c,sid)['available'] is False
-    r=submit(c,sid,text=TEXT);app.state.dispatch_once();assert job(c,r.json()['id'])['status']=='failed';assert not remote.forms
+    r=submit(c,sid,text=TEXT);assert r.status_code==422;app.state.dispatch_once();assert not remote.forms
 
 @pytest.mark.parametrize('mutator',[lambda m:m['parameters'].update(reasoning_effort={'type':'string'}),
     lambda m:m['parameters']['quality'].update(default='x'),lambda m:m['parameters']['seed'].update(maximum=True),

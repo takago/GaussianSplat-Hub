@@ -42,8 +42,8 @@ def main():
         calls.append((path,req.method,req.post_data_buffer))
         if path.startswith('/v1/services/') and path.endswith('/test') and req.method=='POST' and not cache['offline']:
             cache['probed'].add(path.split('/')[3])
-        visible=[m for m in items if not cache['expired'] or m['id'] in cache['probed']]
-        registered=[dict(s,models=[],available=False,connection='unknown') if cache['expired'] and s['id'] not in cache['probed'] else s for s in services]
+        visible=[dict(m,connection='offline' if cache['offline'] else 'unknown',model_info_stale=True) if cache['expired'] and m['id'] not in cache['probed'] else m for m in items]
+        registered=[dict(s,connection='offline' if cache['offline'] else 'unknown',model_info_stale=True) if cache['expired'] and s['id'] not in cache['probed'] else s for s in services]
         body={'/v1/generators':{'enabled':bool(visible),'items':visible},'/v1/services':{'items':registered},'/v1/ai-services':registry,'/v1/jobs':{'items':[],'total':0,'id':'job-test'},'/v1/scenes':{'items':[],'total':0}}.get(path,{})
         if path in ('/v1/ai-services/image/playground/image','/v1/jobs/job-test/input-image'):return r.fulfill(status=200,content_type='image/png',body=png,headers={'X-Elapsed-Ms':'450'})
         if path=='/v1/ai-services/llm/playground/chat':body={'text':'<b>plain text</b>','model':'fixture-llm','reasoning_effort':'high','elapsed_ms':123}
@@ -63,8 +63,8 @@ def main():
               let body=options?.body;let value=body instanceof FormData?Array.from(body,([k,v])=>[k,v instanceof File?{name:v.name,type:v.type,size:v.size}:v]):(typeof body==='string'?JSON.parse(body):null);
               window.calls.push([path,options?.method||'GET',value]);
               if(path.startsWith('/v1/services/')&&path.endsWith('/test')&&options?.method==='POST'&&!fixture.offline)(fixture.probed??=[]).push(path.split('/')[3]);
-              const visible=fixture.items.filter(m=>!fixture.expired||fixture.probed?.includes(m.id));
-              const registered=fixture.services.map(s=>fixture.expired&&!fixture.probed?.includes(s.id)?{...s,models:[],available:false,connection:'unknown'}:s);
+              const visible=fixture.items.map(m=>fixture.expired&&!fixture.probed?.includes(m.id)?{...m,connection:fixture.offline?'offline':'unknown',model_info_stale:true}:m);
+              const registered=fixture.services.map(s=>fixture.expired&&!fixture.probed?.includes(s.id)?{...s,connection:fixture.offline?'offline':'unknown',model_info_stale:true}:s);
               let result=path==='/v1/generators'?{enabled:!!visible.length,items:visible}:path==='/v1/services'?{items:registered}:path==='/v1/ai-services'?fixture.registry:path==='/v1/jobs'?{items:[],total:0,id:'job-test'}:{};
               if(path==='/v1/ai-services/image/playground/image'||path==='/v1/jobs/job-test/input-image')return new Response(Uint8Array.from(atob(fixture.png),c=>c.charCodeAt(0)),{status:200,headers:{'Content-Type':'image/png','X-Elapsed-Ms':'450'}});
               if(path==='/v1/ai-services/llm/playground/chat')result={text:'<b>plain text</b>',model:'fixture-llm',reasoning_effort:'high',elapsed_ms:123};
@@ -115,8 +115,8 @@ def main():
         page.locator('#generate-submit').click();page.wait_for_function("document.querySelector('#status').textContent.includes('生成要求を受理')")
         post=next(b for p,m,b in recorded() if p=='/v1/jobs' and m=='POST')
         if args.synthetic:
-            form=dict(post);assert form['image']['name']=='camera.jpg' and form['image']['type']=='image/jpeg' and form['image']['size']>0 and 'source_prompt' not in form
-        else:assert b'name="image"; filename="camera.jpg"' in post and b'Content-Type: image/jpeg' in post and b'source_prompt' not in post
+            form=dict(post);assert __import__('re').fullmatch(r'Example_\d{8}_\d{6}_\d{3}',form['name']);assert form['image']['name']=='camera.jpg' and form['image']['type']=='image/jpeg' and form['image']['size']>0 and 'source_prompt' not in form
+        else:assert __import__('re').search(rb'Example_\d{8}_\d{6}_\d{3}',post);assert b'name="image"; filename="camera.jpg"' in post and b'Content-Type: image/jpeg' in post and b'source_prompt' not in post
         assert page.evaluate('selectedImage===null')
         page.evaluate("changePage('generate');refreshGeneration()")
         page.locator('#camera-open').click();page.wait_for_function("cameraStream!==null")
@@ -152,15 +152,15 @@ def main():
         page.wait_for_function("document.querySelector('#play-image').naturalWidth===40")
         assert page.locator('#play-download').is_visible() and not any(p=='/v1/jobs' and m=='POST' for p,m,_ in recorded())
         page.locator('#play-clear').click();assert page.locator('#play-output').is_hidden()
-        # Expired discovery cache: only a generator-service probe restores the models.
-        # An offline probe must show an explanation and leave generation disabled.
+        # Expired discovery / offline: retained choices stay selectable, with status.
+        # Listing must not make diagnostic POSTs; the Hub validates on admission.
         clear_calls()
         if args.synthetic:page.evaluate('Object.assign(fixture,{expired:true,probed:[],offline:true})')
         else:cache.update(expired=True,probed=set(),offline=True)
         page.select_option('#play-mode','pipeline');page.wait_for_function('!playLoading')
-        assert page.locator('#play-generator').is_disabled() and page.locator('#play-run').is_disabled()
-        assert '利用可能なIdol' in page.locator('#play-pipeline-info').inner_text()
-        assert any(p=='/v1/services/idol/test' and m=='POST' for p,m,_ in recorded())
+        assert page.locator('#play-generator').is_enabled() and page.locator('#play-run').is_enabled()
+        assert '未接続' in page.locator('#play-pipeline-info').inner_text()
+        assert not any(p.startswith('/v1/services/') and m=='POST' for p,m,_ in recorded())
         if args.synthetic:page.evaluate('fixture.offline=false')
         else:cache['offline']=False
         clear_calls();page.locator('#play-refresh').click();page.wait_for_function('!playLoading && playGenerators.length===2')
@@ -172,7 +172,7 @@ def main():
         # Refresh preserves an explicit selection and does not start inference.
         page.locator('#play-refresh').click();page.wait_for_function('!playLoading')
         assert page.locator('#play-generator').input_value()=='unisharp|unisharp'
-        page.select_option('#play-generator','idol|idol');page.fill('#play-prompt','ラーメン');page.fill('#play-name','Ramen');page.check('#play-refine')
+        page.select_option('#play-generator','idol|idol');page.fill('#play-prompt','ラーメン');page.fill('#play-name','Ramen');page.check('#play-refine');assert page.locator('#play-timestamp').is_checked();page.uncheck('#play-timestamp')
         page.locator('#play-run').click();page.wait_for_function("document.querySelector('#play-job-image').naturalWidth===40")
         assert 'ramen bowl' in page.locator('#play-job-prompt').inner_text() and page.locator('#play-job-view').is_visible()
         data=next(b for p,m,b in recorded() if p=='/v1/jobs' and m=='POST')
@@ -191,6 +191,6 @@ def main():
         assert page.locator('#generate-submit').is_disabled()
         assert not errors,errors
         assert not dialogs,dialogs
-        browser.close();print('PASS browser: separate service pages, old art/model form, file/paste/preview, simulated camera, multipart submission, text-mode exclusion, insecure HTTP fallback, LLM effort save and draft/saved connection tests, AI Test chat/image/pipeline, expired discovery recovery, missing role guidance and no billing dialogs (mock API)')
+        browser.close();print('PASS browser: separate service pages, old art/model form, file/paste/preview, simulated camera, multipart submission, text-mode exclusion, insecure HTTP fallback, LLM effort save and draft/saved connection tests, AI Test chat/image/pipeline, persisted offline discovery and timestamp naming, missing role guidance and no billing dialogs (mock API)')
 
 if __name__=='__main__':main()

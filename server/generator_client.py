@@ -10,6 +10,7 @@ from .generator_protocol import API_VERSION, ASSETS, CATALOG_MODELS, TEXT_MODELS
 
 
 class ProtocolError(ValueError):pass
+class ModelUnavailable(ProtocolError):pass
 
 
 def validate_remote_id(value,policy,local_id):
@@ -62,21 +63,22 @@ class GeneratorClient:
         if type(self.result_ttl) is not int or not 1<=self.result_ttl<=86400:raise ProtocolError('Invalid result TTL')
         supported={}; seen=set()
         for m in info['models']:
-            if not isinstance(m,dict) or not isinstance(m.get('id'),str):continue
+            if not isinstance(m,dict) or not isinstance(m.get('id'),str):raise ProtocolError('Invalid generator model descriptor')
             model=m['id']
-            if model not in CATALOG_MODELS or self.job_id_policy=='server' and model not in TEXT_MODELS:continue
+            if model not in CATALOG_MODELS:continue
+            if self.job_id_policy=='server' and model not in TEXT_MODELS:raise ProtocolError('Unsupported model job ID policy')
             if model in seen:raise ProtocolError('Duplicate generator model descriptor')
             seen.add(model)
             expected=model_info(model)
-            if not all(type(m.get(k)) is type(v) and m[k]==v for k,v in expected.items()) or (expected['format']=='glb' and 'spz_version' in m):continue
+            if not all(type(m.get(k)) is type(v) and m[k]==v for k,v in expected.items()) or (expected['format']=='glb' and 'spz_version' in m):raise ProtocolError('Invalid known model descriptor')
             if model in TEXT_MODELS:
                 try:expected['parameters']=checked_art_schema(model,m.get('parameters'))
-                except ValueError:continue
+                except ValueError:raise ProtocolError('Invalid model capability schema') from None
             supported[model]=expected
         return supported
     def probe(self,model):
         supported=self.discover()
-        if model not in supported:raise ProtocolError('Configured model or capabilities unavailable')
+        if model not in supported:raise ModelUnavailable('Configured model unavailable')
         return supported[model].get('parameters')
     def submit(self,id,model,params,image):
         if model_info(model)['input']=='text':

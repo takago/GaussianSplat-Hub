@@ -72,7 +72,7 @@ def create_app(config=None):
             try:
                 c.execute('BEGIN IMMEDIATE')
                 validate_name(manifest['name'])
-                ensure_unique(c,manifest['kind']+'s',manifest['name'])
+                ensure_unique(c,manifest['kind']+'s',manifest['name'],id)
                 if on_commit:on_commit(c)
                 if target.exists():raise HTTPException(409,'Content directory already exists')
                 os.rename(work,target);moved=True

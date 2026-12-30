@@ -95,8 +95,13 @@ def test_text_roundtrip(tmp_path,monkeypatch,model,quality,seed):
 def test_reject_result(tmp_path,monkeypatch,bad):
     body=glb_data(animated=False) if bad=='static_glb' else b'not GLB' if bad=='invalid_glb' else glb_data()
     remote=Remote('gaussianart-animated',body,2,bad=bad);app,c,sid=setup(tmp_path,monkeypatch,remote)
-    r=submit(c,sid);assert r.status_code==202,r.text;id=r.json()['id'];app.state.dispatch_once()
-    assert job(c,id)['status']=='failed',job(c,id)
+    r=submit(c,sid)
+    if bad in ('capability','spz_version'):
+        assert r.status_code==502 and not remote.posts
+        assert c.get('/v1/jobs',headers=AUTH).json()['total']==0
+    else:
+        assert r.status_code==202,r.text;id=r.json()['id'];app.state.dispatch_once()
+        assert job(c,id)['status']=='failed',job(c,id)
     assert c.get('/v1/objects',headers=AUTH).json()['total']==0
 
 @pytest.mark.parametrize('data',[{'prompt':''},{'prompt':'  '},{'prompt':'あ'*2731},{'quality':'invalid'},{'seed':'-1'},{'seed':str(2**63)}])

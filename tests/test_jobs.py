@@ -78,7 +78,7 @@ def test_bad_parameters(core,params):
 
 
 def test_queue_cancel_capacity(core):
-    app,c=core;sid=new_service(c).json()['id'];ids=[submit(c,sid).json()['id'] for _ in range(16)]
+    app,c=core;sid=new_service(c).json()['id'];ids=[submit(c,sid,name=f"Test {i}").json()['id'] for i in range(16)]
     assert submit(c,sid).status_code==429
     assert c.delete('/v1/services/'+sid,headers=AUTH).status_code==409
     assert cancel(c,ids[0]).json()['status']=='cancelled'

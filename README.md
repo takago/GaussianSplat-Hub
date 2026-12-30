@@ -1,4 +1,6 @@
-# GaussianSplat-Hub v0.7.1
+# GaussianSplat-Hub v0.7.2
+
+Generator discovery now runs automatically in Hub; last validated model choices survive connection expiry, failure and restart. The WebUI can append a local timestamp to generated names, and duplicate names are rejected before generation. Existing clients retain the v1 REST contract. For a managed upgrade from v0.7.1, use the reviewed v0.7.2 manager source before updating the Hub image; see [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -38,7 +40,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.1 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.2 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -137,7 +139,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.1` |
+| Plan an update | `bash manage.sh update server --target v0.7.2` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

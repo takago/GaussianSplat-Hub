@@ -1,4 +1,4 @@
-"""Additive AI schema migration; stdlib only, also used by the update verifier.
+"""Additive AI and generator registry schema migration; stdlib only, also used by the update verifier.
 
 Fingerprint a normalized *copy* of an old catalogue, not the live database.
 This accepts precisely these known additions, not arbitrary schema/data drift.
@@ -28,12 +28,28 @@ def upgrade(c):
     c.commit()
 
 
-def normalized_db_hash(c):
+def upgrade_generator_registry(c):
+    cols = {r[1] for r in c.execute('PRAGMA table_info(generation_services)')}
+    if not cols:return
+    if 'config_revision' not in cols:
+        c.execute('ALTER TABLE generation_services ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0')
+    c.execute('''CREATE TABLE IF NOT EXISTS generation_service_registry (
+        service_id TEXT PRIMARY KEY, config_revision INTEGER NOT NULL,
+        models_json TEXT, discovered_at REAL, connection TEXT NOT NULL,
+        checked_at REAL NOT NULL, last_error TEXT)''')
+
+
+def normalized_db_hash(c, *, ignore_generator_registry=False):
     # Backup API takes a consistent snapshot including WAL, without writing the
     # source. Upgrade only the copy; old job rows acquire NULL new fields.
     with closing(sqlite3.connect(':memory:')) as snapshot:
         c.backup(snapshot)
         upgrade(snapshot)
+        upgrade_generator_registry(snapshot)
+        if ignore_generator_registry:
+            # Maintenance verifies authoritative data, not mutable observations.
+            if snapshot.execute("SELECT 1 FROM sqlite_master WHERE name='generation_service_registry'").fetchone():
+                snapshot.execute('DELETE FROM generation_service_registry')
         h=hashlib.sha256()
         for line in snapshot.iterdump():
             h.update(line.encode('utf-8')+b'\n')

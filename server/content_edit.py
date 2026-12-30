@@ -27,11 +27,20 @@ def validate_name(name):
     return name
 
 
+def generated_name(model, name):
+    from .generator_protocol import MOCKS
+    return ('[MOCK] '+name)[:200] if model in MOCKS else name
+
+
 def ensure_unique(c, kind, name, except_id=None):
     """Call inside the catalogue write transaction. Grandfather old duplicates."""
     key = name_key(name)
     for row in c.execute('SELECT id,name FROM contents WHERE kind=?', (kind,)):
         if row['id'] != except_id and name_key(row['name']) == key:
+            raise HTTPException(409, DUPLICATE_NAME)
+    from .generator_protocol import CATALOG_MODELS
+    for row in c.execute("SELECT id,generator,name FROM jobs WHERE status IN ('queued','running')"):
+        if row['id']!=except_id and CATALOG_MODELS.get(row['generator'])==kind[:-1] and name_key(generated_name(row['generator'],row['name']))==key:
             raise HTTPException(409, DUPLICATE_NAME)
 
 

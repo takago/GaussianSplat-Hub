@@ -1,3 +1,17 @@
+# GaussianSplat-Hub v0.7.2
+
+## Candidate changes
+
+- Persist validated generator discovery and redacted connection observations in SQLite; independent availability and connection freshness.
+- Automatic discovery, bounded retry delay, overlapping probe coalescing and stale settings protection.
+- Reject duplicate target names transactionally before generation and reserve active names against other writes.
+- WebUI connection dates/errors and default optional local timestamp suffix; REST and MCP metadata updated.
+- Existing signing, generator protocols, credentials, content and history preserved. No Compose changes.
+- Use the reviewed v0.7.2 manager source before managed image-only update from v0.7.1; normalize the known additive schema and exclude mutable observations only from the update fingerprint, not backup verification.
+- Regular release still requires full dependency checks and hardware acceptance per `docs/RELEASE-CHECK.md`; this candidate alone does not attest those checks.
+
+---
+
 # GaussianSplat-Hub v0.7.1
 
 - Pin GaussianArt v0.1.6 (`b0d91ca58b5120e75c8ea35470c805f89df498bb`). Independently update the managed Art image with retained rollback image/configuration and an offline candidate smoke test.

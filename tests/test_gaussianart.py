@@ -61,7 +61,7 @@ class Remote:
 
 def setup(tmp_path,monkeypatch,remote):
     app=create_app(Config(tmp_path,KEY,enable_mock=True));c=TestClient(app)
-    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *args:GeneratorClient(*args,transport=httpx.MockTransport(remote)))
+    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *args,**kw:GeneratorClient(*args,**kw,transport=httpx.MockTransport(remote)))
     r=c.post('/v1/services',headers=AUTH,json={'name':'Test service','url':'http://127.0.0.1:8103','model':remote.model,'api_key':TOKEN,'accept_noncommercial':True})
     assert r.status_code==201,r.text;sid=r.json()['id']
     assert TOKEN not in r.text and r.json()['input']==model_info(remote.model)['input']

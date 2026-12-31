@@ -33,6 +33,8 @@ def upgrade_generator_registry(c):
     if not cols:return
     if 'config_revision' not in cols:
         c.execute('ALTER TABLE generation_services ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0')
+    if 'verify_tls' not in cols:
+        c.execute('ALTER TABLE generation_services ADD COLUMN verify_tls INTEGER NOT NULL DEFAULT 1')
     c.execute('''CREATE TABLE IF NOT EXISTS generation_service_registry (
         service_id TEXT PRIMARY KEY, config_revision INTEGER NOT NULL,
         models_json TEXT, discovered_at REAL, connection TEXT NOT NULL,

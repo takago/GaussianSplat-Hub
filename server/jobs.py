@@ -25,7 +25,7 @@ from .generator_protocol import (ASSETS, MAX_INPUT, MAX_JOBS, MAX_PENDING, CATAL
                                  TEXT_MODELS, CIRCLE_MODELS, QUALITY_BUDGETS, MAX_ART_RESULT)
 from .ai_services import AIClient, AIError, assigned, validate_generated_image
 from .ai_schema import upgrade as upgrade_ai_schema, upgrade_generator_registry
-from .generator_client import GeneratorClient, ProtocolError, validate_origin, validate_key, validate_remote_id
+from .generator_client import GeneratorClient, ProtocolError, TLSConfigError, connection_error, validate_origin, validate_key, validate_remote_id
 from .generator_registry import Registry, invalidate
 from .content_edit import ensure_unique, validate_name, generated_name
 
@@ -36,6 +36,7 @@ class ServiceDiscovery(BaseModel):
     url:str=Field(max_length=512)
     api_key:str=Field(min_length=24,max_length=512)
     allow_http:bool=False
+    verify_tls:bool=True
 
 
 class ServiceRegistration(BaseModel):
@@ -44,6 +45,7 @@ class ServiceRegistration(BaseModel):
     model:str|None=Field(default=None,max_length=32)
     api_key:str=Field(min_length=24,max_length=512)
     allow_http:bool=False
+    verify_tls:bool=True
     accept_noncommercial:bool=False
 
 
@@ -52,6 +54,7 @@ class ServiceEdit(BaseModel):
     url:str=Field(max_length=512)
     api_key:str|None=Field(default=None,min_length=24,max_length=512,repr=False,json_schema_extra={'writeOnly':True})
     allow_http:bool=False
+    verify_tls:bool|None=None
     accept_noncommercial:bool=False
 
 
@@ -137,12 +140,12 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         return {k:v for k,v in models.items() if (cfg.enable_mock or not v['mock']) and (accept_noncommercial or not v['noncommercial'])}
     def allowed_models(r,models):
         return filter_models(models,r['accept_nc'])
-    def client(s):return GeneratorClient(s['url'],s['api_key'],bool(s['allow_http']))
+    def client(s):return GeneratorClient(s['url'],s['api_key'],bool(s['allow_http']),verify_tls=bool(s['verify_tls']))
     registry=Registry(connect,client,allowed_models)
     def service_public(r):
         models,state=registry.read(r)
         base={'id':r['id'],'name':r['name'],'url':r['url'],'model':None if r['model']=='*' else r['model'],
-              'allow_http':bool(r['allow_http']),'accept_noncommercial':bool(r['accept_nc']),**state}
+              'allow_http':bool(r['allow_http']),'verify_tls':bool(r['verify_tls']),'accept_noncommercial':bool(r['accept_nc']),**state}
         if r['model']=='*':
             return {**base,'models':list((models or {}).values()),'available':bool(models),'registered':True}
         capability=model_info(r['model'])
@@ -297,7 +300,10 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             if code==404 and r['remote_accepted']:finish_error(id,'remote_job_lost')
             elif code in (400,401,403,404,409,413,415,422) or 300<=code<400:finish_error(id,'remote_rejected')
             # Busy or transient server errors retry the same UUID until timeout.
-        except httpx.HTTPError:registry.record(s,'offline',error='generator_connection_failed')
+        except httpx.HTTPError as e:
+            status,error=connection_error(e);registry.record(s,status,error=error)
+        except TLSConfigError:
+            registry.record(s,'error',error='generator_tls_trust_failed');finish_error(id,'generator_tls_trust_failed')
         except (ProtocolError,FormatError,ValueError,KeyError,TypeError,IndexError,OverflowError,Image.DecompressionBombError):
             registry.record(s,'error',error='incompatible_generator_api');finish_error(id,'invalid_remote_result')
         except HTTPException as e:
@@ -415,9 +421,9 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             if hmac.compare_digest(key.encode(),cfg.api_key.encode()):raise ValueError('Use distinct generator key')
         except ValueError as e:raise HTTPException(422,str(e)) from None
         try:
-            with GeneratorClient(url,key,req.allow_http) as remote:items=remote.discover().values()
+            with GeneratorClient(url,key,req.allow_http,verify_tls=req.verify_tls) as remote:items=remote.discover().values()
             return {'items':[m for m in items if cfg.enable_mock or not m['mock']]}
-        except httpx.HTTPError:raise HTTPException(502,'Generator connection failed') from None
+        except (httpx.HTTPError,OSError):raise HTTPException(502,'Generator connection or TLS trust failed') from None
         except (ProtocolError,ValueError):raise HTTPException(422,'Incompatible Generator API') from None
     @app.post('/v1/services',status_code=201,dependencies=[Depends(authorize)])
     def add_service(req:ServiceRegistration):
@@ -428,8 +434,8 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         if not req.name.strip() or hmac.compare_digest(key.encode(),cfg.api_key.encode()):raise HTTPException(422,'Use distinct generator key and nonblank name')
         if req.model is None:
             try:
-                with GeneratorClient(url,key,req.allow_http) as remote:models=remote.discover()
-            except httpx.HTTPError:raise HTTPException(502,'Generator connection failed') from None
+                with GeneratorClient(url,key,req.allow_http,verify_tls=req.verify_tls) as remote:models=remote.discover()
+            except (httpx.HTTPError,OSError):raise HTTPException(502,'Generator connection or TLS trust failed') from None
             except (ProtocolError,ValueError):raise HTTPException(422,'Incompatible Generator API') from None
             models=filter_models(models,req.accept_noncommercial)
             if not models:raise HTTPException(422,'No permitted supported models (check license and capability)')
@@ -437,7 +443,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             c.execute('BEGIN IMMEDIATE')
             existing=c.execute('SELECT * FROM generation_services WHERE url=? ORDER BY id',(url,)).fetchall()
             if req.model is None:
-                if any(not hmac.compare_digest(x['api_key'],key) or bool(x['allow_http'])!=req.allow_http for x in existing):
+                if any(not hmac.compare_digest(x['api_key'],key) or bool(x['allow_http'])!=req.allow_http or bool(x['verify_tls'])!=req.verify_tls for x in existing):
                     raise HTTPException(409,'Existing registration has different credentials or HTTP policy')
                 if any(x['model']=='*' for x in existing):raise HTTPException(409,'Service already registered; refresh its models')
                 if existing:
@@ -452,11 +458,11 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     c.execute("UPDATE generation_services SET model='*',name=?,accept_nc=?,config_revision=config_revision+1 WHERE id=?",(req.name.strip(),int(req.accept_noncommercial),id))
                 else:
                     if c.execute('SELECT count(*) FROM generation_services').fetchone()[0]>=16:raise HTTPException(429,'Too many generation services')
-                    id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc) VALUES (?,?,?,?,?,?,?)',(id,req.name.strip(),url,'*',key,int(req.allow_http),int(req.accept_noncommercial)))
+                    id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc,verify_tls) VALUES (?,?,?,?,?,?,?,?)',(id,req.name.strip(),url,'*',key,int(req.allow_http),int(req.accept_noncommercial),int(req.verify_tls)))
             else:
                 if c.execute('SELECT count(*) FROM generation_services').fetchone()[0]>=16:raise HTTPException(429,'Too many generation services')
                 if any(x['model'] in ('*',req.model) for x in existing):raise HTTPException(409,'Service already registered')
-                id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc) VALUES (?,?,?,?,?,?,?)',(id,req.name.strip(),url,req.model,key,int(req.allow_http),int(req.accept_noncommercial)))
+                id=str(uuid.uuid4());c.execute('INSERT INTO generation_services (id,name,url,model,api_key,allow_http,accept_nc,verify_tls) VALUES (?,?,?,?,?,?,?,?)',(id,req.name.strip(),url,req.model,key,int(req.allow_http),int(req.accept_noncommercial),int(req.verify_tls)))
             c.commit();row=get_service(c,id)
         if req.model is None:registry.record(row,'online',models=models)
         return service_public(row)
@@ -471,16 +477,17 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                 if c.execute("SELECT 1 FROM jobs WHERE service_id=? AND (status IN ('queued','running') OR cleanup=1)",(str(id),)).fetchone():raise HTTPException(409,'Finish active jobs and remote cleanup before editing')
                 try:
                     url=validate_origin(req.url,req.allow_http)
-                    if req.api_key is None and url!=old['url']:raise ValueError('Re-enter generator key when changing the endpoint')
+                    verify_tls=bool(old['verify_tls']) if req.verify_tls is None else req.verify_tls
+                    if req.api_key is None and (url!=old['url'] or (old['verify_tls'] and not verify_tls)):raise ValueError('Re-enter generator key when changing the endpoint or disabling TLS verification')
                     key=validate_key(old['api_key'] if req.api_key is None else req.api_key)
                     if not req.name.strip() or hmac.compare_digest(key.encode(),cfg.api_key.encode()):raise ValueError('Use distinct generator key and nonblank name')
                     if old['model']=='unisharp' and not req.accept_noncommercial:raise ValueError('Accept UniSHARP non-commercial license first')
                 except ValueError as e:raise HTTPException(422,str(e)) from None
                 peers=c.execute('SELECT * FROM generation_services WHERE url=? AND id<>?',(url,str(id))).fetchall()
-                if any(x['model']=='*' or old['model']=='*' or x['model']==old['model'] or x['api_key']!=key or bool(x['allow_http'])!=req.allow_http for x in peers):raise HTTPException(409,'Conflicting generator registration at this endpoint')
-                changed=(url,key,int(req.allow_http),int(req.accept_noncommercial))!=(old['url'],old['api_key'],old['allow_http'],old['accept_nc'])
+                if any(x['model']=='*' or old['model']=='*' or x['model']==old['model'] or x['api_key']!=key or bool(x['allow_http'])!=req.allow_http or bool(x['verify_tls'])!=verify_tls for x in peers):raise HTTPException(409,'Conflicting generator registration at this endpoint')
+                changed=(url,key,int(req.allow_http),int(req.accept_noncommercial),int(verify_tls))!=(old['url'],old['api_key'],old['allow_http'],old['accept_nc'],old['verify_tls'])
                 if changed:invalidate(c,str(id))
-                c.execute('UPDATE generation_services SET name=?,url=?,api_key=?,allow_http=?,accept_nc=?,config_revision=config_revision+? WHERE id=?',(req.name.strip(),url,key,int(req.allow_http),int(req.accept_noncommercial),int(changed),str(id)))
+                c.execute('UPDATE generation_services SET name=?,url=?,api_key=?,allow_http=?,accept_nc=?,verify_tls=?,config_revision=config_revision+? WHERE id=?',(req.name.strip(),url,key,int(req.allow_http),int(req.accept_noncommercial),int(verify_tls),int(changed),str(id)))
                 c.commit();row=get_service(c,id)
             return service_public(row)
         finally:dispatch_lock.release()

@@ -216,7 +216,7 @@ class FakeRemote:
 
 @pytest.mark.parametrize('model,assets,n',[('idol',{'content':spz_data(n=25)},25),('idol',{'content':spz_data(n=32768,degree=1)},32768),('mock',{'content':b'invalid'},25),('mock',{'content':spz_data(n=25)},24),('mock',{'content':spz_data(n=25),'camera':b'[]'},25),('unisharp',{'content':spz_data(n=25),'camera':b'[{}]'},25)])
 def test_reject_remote_model_or_camera(core,monkeypatch,model,assets,n):
-    app,c=core;remote=FakeRemote(model,assets,n);monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:remote)
+    app,c=core;remote=FakeRemote(model,assets,n);monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     sid=new_service(c,model=model,accept_noncommercial=True).json()['id'];id=submit(c,sid,gaussians=32768).json()['id'];app.state.dispatch_once()
     assert job(c,id)['status']=='failed';assert c.get('/v1/objects',headers=AUTH).json()['total']==0;assert c.get('/v1/scenes',headers=AUTH).json()['total']==0
 
@@ -224,20 +224,20 @@ def test_reject_remote_model_or_camera(core,monkeypatch,model,assets,n):
 def test_signed_scene_camera(core,monkeypatch,tmp_path):
     from generators.unisharp.runner import reference_camera
     camera=tmp_path/'camera.json';reference_camera(camera);data=camera.read_bytes()
-    app,c=core;remote=FakeRemote('unisharp',{'content':spz_data(n=25),'camera':data});monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:remote)
+    app,c=core;remote=FakeRemote('unisharp',{'content':spz_data(n=25),'camera':data});monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     sid=new_service(c,model='unisharp',accept_noncommercial=True).json()['id'];id=submit(c,sid).json()['id'];app.state.dispatch_once();assert job(c,id)['status']=='completed'
     m=verify(c.get('/v1/scenes/'+id,headers=AUTH).json(),c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem']);assert m['camera_count']==1 and m['files']['camera']['sha256']==hashlib.sha256(data).hexdigest()
     assert c.get('/v1/scenes/'+id+'/camera',headers=AUTH).content==data
 
 
 def test_cancel_during_result_import(core,monkeypatch):
-    app,c=core;sid=new_service(c).json()['id'];id=submit(c,sid).json()['id'];remote=FakeRemote('mock',{'content':spz_data(n=25)},cancel_on_download=lambda:cancel(c,id));monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:remote)
+    app,c=core;sid=new_service(c).json()['id'];id=submit(c,sid).json()['id'];remote=FakeRemote('mock',{'content':spz_data(n=25)},cancel_on_download=lambda:cancel(c,id));monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     app.state.dispatch_once();assert job(c,id)['status']=='cancelled';assert c.get('/v1/objects',headers=AUTH).json()['total']==0
 
 
 def test_resume_remote_after_catalogue_restart(tmp_path,monkeypatch):
     cfg=Config(tmp_path/'data',KEY,enable_mock=True);app=create_app(cfg);c=TestClient(app);sid=new_service(c).json()['id'];id=submit(c,sid).json()['id']
-    remote=FakeRemote('mock',{'content':spz_data(n=25)},phase='running');monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:remote);app.state.dispatch_once();assert remote.submits==1 and job(c,id)['status']=='running'
+    remote=FakeRemote('mock',{'content':spz_data(n=25)},phase='running');monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote);app.state.dispatch_once();assert remote.submits==1 and job(c,id)['status']=='running'
     app=create_app(cfg);c=TestClient(app);remote.phase='completed';app.state.dispatch_once();assert remote.submits==1 and job(c,id)['status']=='completed'
     app.state.dispatch_once();assert c.get('/v1/objects',headers=AUTH).json()['total']==1
 

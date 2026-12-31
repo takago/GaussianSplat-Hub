@@ -17,7 +17,7 @@ def digest(path):
 
 
 def config_files(d):
-    paths=[d.env_path(n) for n in d.NAMES]+[d.STATE/'server-project',d.STATE/'gaussianart-service.env',d.STATE/'mcp-server.json']
+    paths=[d.env_path(n) for n in d.NAMES]+[d.STATE/'server-project',d.STATE/'gaussianart-service.env',d.STATE/'mcp-server.json',d.STATE/'ca-server.yaml']
     for n in d.NAMES:
         paths.extend([d.port_path(n),d.bind_path(n),d.local_path(n),d.private_path(n),state.pin_path(d,n)])
     return paths

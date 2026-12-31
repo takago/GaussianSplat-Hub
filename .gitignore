@@ -48,3 +48,8 @@ __pycache__/
 /examples/csharp/obj/
 
 /.release-venv/
+
+# Local certificates and private keys must stay outside source control.
+*.crt
+*.cer
+*.p12

@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import ssl
+from .transport import trusted_context
 import socket
 import errno
 import time
@@ -138,7 +139,7 @@ class AIClient:
         logging.getLogger('httpx').setLevel(logging.WARNING)
         self.row=row;self.base=base_url(row['base_url'],bool(row['allow_http']));self.timeout=row['timeout_seconds']
         try:
-            verify = ssl.create_default_context() if dict(row).get('verify_tls', True) else False
+            verify = trusted_context() if dict(row).get('verify_tls', True) else False
         except (OSError, ValueError):
             raise AIError('external_tls_trust_failed') from None
         self.client=httpx.Client(headers={'Accept-Encoding':'identity'},verify=verify,trust_env=False,follow_redirects=False,timeout=httpx.Timeout(self.timeout,connect=min(10,self.timeout)),transport=transport)

@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.2
+# GaussianSplat-Hub v0.7.3
 
-Hubが生成モデルを自動発見し，最後に検証したモデル一覧をSQLiteに保持します．接続期限切れ・障害・再起動で一覧が消えることはありません．WebUIの生成名への日時付加は既定で有効です．同名作品・処理中ジョブとの重複は生成前に拒否します．既存のREST API v1を維持します．v0.7.1から管理機能で更新する際は，先にv0.7.2の管理スクリプトを含むレビュー済みソースへ切り替えてください．[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
+既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．v0.7.2から更新する場合は，既存の署名設定を維持したままレビュー済みv0.7.3の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -40,7 +40,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.2 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.3 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -54,6 +54,8 @@ bash manage.sh status
 4. 登録済み作品を検索し，「閲覧」で3D表示する．
 
 サーバが別ホストならSSHトンネルを利用できます．例えば `ssh -N -L 8000:127.0.0.1:8000 USER@HOST` をクライアント側で実行し，同じURLを開きます．既定の公開先はlocalhostです．ネットワーク公開にはアクセス制限と信頼できるHTTPSを使用してください．
+
+LAN・VPN運用でも信頼できるHTTPSを推奨します．Caddy（推奨）やNginxでTLS終端を行い，HubはループバックのHTTPで動作させます．TLS秘密鍵はHubに渡しません．外部サービス接続用のCAバンドルのみ任意のComposeオーバーレイで読み取り専用マウントできます．新規環境は `GS_SIGNING=auto`（鍵なしなら未署名）です．GS-DotNet v0.2.6のUnity版を利用する既存環境では署名を有効のまま維持してください．詳細は[TLS設定と移行手順](docs/TLS.md)をご覧ください．
 
 ## 2．作品を生成する（任意）
 
@@ -138,7 +140,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.2` |
+| 更新計画 | `bash manage.sh update server --target v0.7.3` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

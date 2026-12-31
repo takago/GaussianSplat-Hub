@@ -86,3 +86,7 @@ bash manage.sh rollback server --apply --ack-stop
 ## AI schema migration (v0.7.0)
 
 Use the new manager source for the update. Additive AI tables and nullable job fields are normalized on a read-only snapshot when comparing catalogue fingerprints. Automatic rollback compares all non-DB files and the complete logical database after the known migration, and refuses if data or AI settings have changed. See [AI services](AI-SERVICES.md#update-and-rollback).
+
+## v0.7.3 TLS / 鍵管理
+
+既存v0.7.2の署名設定と実効Compose設定を維持したまま更新し，その後で必要に応じてCAオーバーレイを適用し，Caddy等で外部TLS終端を設定してください．管理スクリプトは新設されたTLS設定を含むSQLite移行を正規化します．詳細は[TLS移行手順](TLS.md)を参照してください．外部PKIのファイル自体はHubのバックアップ対象ではありません．

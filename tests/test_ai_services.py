@@ -52,7 +52,7 @@ def test_image_stage_durable_no_dispatch_until_ready(core,monkeypatch):
     def handler(req):
         calls.append(req.url.path);assert req.headers['authorization']=='Bearer '+SECRET
         assert json.loads(req.content)=={'model':'example-model','prompt':'ラーメン','size':'40x30','n':1};return img_response()
-    mock_client(monkeypatch,handler);monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:pytest.fail('remote called before image'))
+    mock_client(monkeypatch,handler);monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:pytest.fail('remote called before image'))
     app.state.dispatch_once();assert job(c,jid)['status']=='queued';app.state.prepare_image_once();app.state.prepare_image_once();assert calls==['/v1/images/generations']
     assert (cfg.root/'jobs'/jid/'input.image').read_bytes()==png();assert c.get('/v1/jobs/'+jid+'/input-image',headers=AUTH).content==png()
     assert c.get('/v1/jobs/'+jid+'/input-image').status_code==401;assert job(c,jid)['source']['image_ready']
@@ -325,7 +325,7 @@ def test_tls_trust_failure_is_sanitized_and_releases_probe_slot(core, monkeypatc
     _, _, c = core
     sid = register(c, 'llm', url='https://example.test/v1').json()['id']
     path = '/v1/ai-services/' + sid
-    def fail():
+    def fail(*args,**kwargs):
         raise OSError('private CA path ' + SECRET)
     with monkeypatch.context() as m:
         m.setattr(ssl, 'create_default_context', fail)

@@ -1,5 +1,6 @@
 """Small single-process content catalogue; local staging, immutable payloads, signed manifests."""
 from contextlib import asynccontextmanager, closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib, hmac, importlib.util, io, json, os, secrets, shutil, sqlite3, subprocess, sys, tempfile, threading, uuid
@@ -31,11 +32,15 @@ def create_app(config=None):
     cfg=config or Config.env()
     root=cfg.root;root.mkdir(parents=True,exist_ok=True,mode=0o700);store=root/'contents';store.mkdir(exist_ok=True);stage=root/'staging';stage.mkdir(exist_ok=True)
     db=root/'catalog.sqlite3';lock=threading.RLock();import_lock=threading.Lock()
-    if cfg.signing and db.exists() and not (root/'signing-key.pem').exists():
-        with sqlite3.connect(db) as existing:
-            if existing.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='contents'").fetchone()[0] and existing.execute('SELECT count(*) FROM contents WHERE jws IS NOT NULL').fetchone()[0]:
-                raise RuntimeError('Signing key missing for existing signed catalogue; restore key from backup')
-    signer=Signer(root/'signing-key.pem',cfg.signing)
+    key_path=root/'signing-key.pem'
+    signed_records=False
+    if db.exists():
+        with closing(sqlite3.connect(db)) as existing:
+            signed_records=bool(existing.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='contents'").fetchone()[0] and existing.execute('SELECT 1 FROM contents WHERE jws IS NOT NULL LIMIT 1').fetchone())
+    if cfg.signing is None:cfg=replace(cfg,signing=key_path.exists() or signed_records)
+    if signed_records and not key_path.exists():
+        raise RuntimeError('Signing key missing for existing signed catalogue; restore key from backup')
+    signer=Signer(key_path,cfg.signing,retain_public=signed_records)
     def connect():
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:

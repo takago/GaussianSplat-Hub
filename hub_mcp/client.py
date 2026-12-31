@@ -126,13 +126,13 @@ class HubClient:
             paths={role:path+'/'+role for role in ('content','camera','thumbnail') if role in files}
         except (KeyError,TypeError,ValueError):raise HubError('Unexpected manifest identity.') from None
         # Keep the envelope byte semantics unchanged, never substitute untrusted URLs.
-        return {'envelope':envelope,'asset_paths':paths,'note':'Download through authenticated REST and verify the manifest signature with an independently trusted key, then bytes and SHA-256. No binary is embedded.'}
+        return {'envelope':envelope,'asset_paths':paths,'note':'Download through verified HTTPS and authenticated REST. Verify any present signature with an independently trusted key; unsigned content has no signature authentication. Always verify bytes and SHA-256. No binary is embedded.'}
     def services(self):
         result=self.request('GET','/v1/services')
         return {'items':[self.service_summary(s) for s in result['items']]}
     @staticmethod
     def service_summary(s):
-        return {k:s[k] for k in ('id','name','model','models','connection','available','online','registered','last_checked_at','last_discovered_at','model_info_stale','last_error','kind','input','format','parameters','mock','noncommercial') if k in s}
+        return {k:s[k] for k in ('id','name','model','models','connection','available','online','registered','last_checked_at','last_discovered_at','model_info_stale','last_error','verify_tls','kind','input','format','parameters','mock','noncommercial') if k in s}
     def refresh(self,id):return self.service_summary(self.request('POST','/v1/services/'+uid(id)+'/test',json={}))
     def generators(self):
         result=self.request('GET','/v1/generators')

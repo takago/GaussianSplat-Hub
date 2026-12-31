@@ -1,3 +1,15 @@
+# GaussianSplat-Hub v0.7.3
+
+## Candidate changes
+
+- Existing PKI: Caddy (recommended) or Nginx terminates TLS outside the Hub. Optional read-only host CA bundle for outbound HTTPS. No TLS key mount, certificate generation or proxy dependency in Hub.
+- `GS_SIGNING=auto` defaults to unsigned for keyless catalogues while retaining legacy signing. Explicit `0` preserves historical signatures and public key; explicit `1` signs with the separate content key. No change to SHA-256, file validation or REST auth.
+- Generator connections use system CA and additive per-service `verify_tls`; default enabled, no automatic downgrade. Existing external AI TLS controls retained.
+- Managed local HTTPS probes pin the configured leaf, and backup captures overlay settings but not externally managed PKI files. Upgrade with original effective settings before enabling overlays.
+- GS-DotNet v0.2.6 Unity still requires signatures; keep signing on until a compatible client release. Physical Docker/Unity/Quest acceptance remains required. See `docs/TLS.md`.
+
+---
+
 # GaussianSplat-Hub v0.7.2
 
 ## Candidate changes

@@ -217,6 +217,8 @@ def compose(name, project, *args, _source=None, _overlay=None, _ignore_pin=False
     if private_path(name).exists():
         cmd += ['-f',private_path(name)]
     if name=='server':
+        overlay=STATE/'ca-server.yaml'
+        if overlay.is_file():cmd += ['-f',overlay]
         mcp=deploy_mcp.overlay(sys.modules[__name__])
         if mcp is not None:cmd += ['-f',mcp]
     if not _ignore_pin:
@@ -390,7 +392,7 @@ def setup_env(name, bind, args):
     prefix=PREFIXES[name]
     content=config_line(KEYS[name],secrets.token_hex(32))+config_line(prefix+'_BIND',bind)+f'{prefix}_PORT={PORTS[name]}\n'
     if name=='server':
-        content+='GS_SIGNING=1\nGS_PUBLIC_READ=0\n'
+        content+='GS_SIGNING=auto\nGS_PUBLIC_READ=0\n'
     if name=='unisharp':
         path=checkpoint(args.checkpoint)
         content+='ACCEPT_UNISHARP_NC=1\n'+config_line('GS_UNISHARP_CHECKPOINT',path)

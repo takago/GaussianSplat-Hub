@@ -8,7 +8,7 @@ import json
 import threading
 import time
 import httpx
-from .generator_client import ProtocolError, ModelUnavailable
+from .generator_client import ProtocolError, ModelUnavailable, TLSConfigError, connection_error
 from .generator_protocol import model_info
 
 HEALTH_TTL = 60
@@ -108,10 +108,10 @@ class Registry:
                 self.record(s,'online',models=models)
             except httpx.HTTPStatusError as e:
                 self.record(s,'error',error='generator_http_'+str(e.response.status_code))
-            except httpx.TimeoutException:
-                self.record(s,'offline',error='generator_timeout')
-            except httpx.HTTPError:
-                self.record(s,'offline',error='generator_connection_failed')
+            except httpx.HTTPError as e:
+                status,error=connection_error(e);self.record(s,status,error=error)
+            except TLSConfigError:
+                self.record(s,'error',error='generator_tls_trust_failed')
             except (ProtocolError,ValueError):
                 self.record(s,'error',error='incompatible_generator_api')
             return self.read(s)

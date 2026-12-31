@@ -1,0 +1,12 @@
+# Optional host-managed combined trust bundle (public roots + laboratory CA).
+services:
+  server:
+    environment:
+      SSL_CERT_FILE: /run/gs-ca/ca-certificates.crt
+    volumes:
+      - type: bind
+        source: ${GS_HOST_CA_FILE:?Set host combined CA bundle path}
+        target: /run/gs-ca/ca-certificates.crt
+        read_only: true
+        bind:
+          create_host_path: false

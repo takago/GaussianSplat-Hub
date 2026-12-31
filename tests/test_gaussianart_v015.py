@@ -48,7 +48,7 @@ class Remote:
         return {'id':rid,'model':m,'status':phase,'phase':'generating' if phase=='running' else phase,'result':{'kind':'object','format':fmt,'gaussian_count':2 if fmt=='glb' else 3,'files':{'content':{'bytes':len(body),'sha256':hashlib.sha256(body).hexdigest()}}} if phase=='completed' else None}
 
 def setup(tmp_path,monkeypatch):
-    remote=Remote();monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:GeneratorClient(*a,transport=httpx.MockTransport(remote)))
+    remote=Remote();monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:GeneratorClient(*a,**kw,transport=httpx.MockTransport(remote)))
     app=create_app(Config(tmp_path,KEY));return app,TestClient(app),remote
 
 def register(c,**extra):return c.post('/v1/services',headers=AUTH,json={'name':'GaussianArt','url':ORIGIN,'api_key':TOKEN,**extra})

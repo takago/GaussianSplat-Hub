@@ -2,15 +2,29 @@
 import hashlib
 import json
 import re
+import ssl
 import time
 import uuid
 from urllib.parse import urlsplit
 import httpx
+from .transport import trusted_context
 from .generator_protocol import API_VERSION, ASSETS, CATALOG_MODELS, TEXT_MODELS, model_info, checked_art_schema
 
 
 class ProtocolError(ValueError):pass
 class ModelUnavailable(ProtocolError):pass
+class TLSConfigError(OSError):pass
+
+def connection_error(exc):
+    if isinstance(exc,httpx.TimeoutException):return 'offline','generator_timeout'
+    seen=set();pending=[exc]
+    while pending:
+        e=pending.pop()
+        if id(e) in seen:continue
+        seen.add(id(e))
+        if isinstance(e,ssl.SSLCertVerificationError):return 'error','generator_tls_certificate_failed'
+        pending.extend(x for x in (e.__cause__,e.__context__) if x is not None)
+    return 'offline','generator_connection_failed'
 
 
 def validate_remote_id(value,policy,local_id):
@@ -40,8 +54,10 @@ def validate_key(key):
 
 
 class GeneratorClient:
-    def __init__(self,origin,key,allow_http=False,transport=None):
-        self.client=httpx.Client(base_url=validate_origin(origin,allow_http),headers={'Authorization':'Bearer '+validate_key(key),'Accept-Encoding':'identity'},timeout=httpx.Timeout(15,connect=3),trust_env=False,follow_redirects=False,transport=transport)
+    def __init__(self,origin,key,allow_http=False,transport=None,*,verify_tls=True):
+        try:verify=trusted_context() if verify_tls else False
+        except (OSError,ValueError):raise TLSConfigError('Generator TLS trust configuration failed') from None
+        self.client=httpx.Client(verify=verify,base_url=validate_origin(origin,allow_http),headers={'Authorization':'Bearer '+validate_key(key),'Accept-Encoding':'identity'},timeout=httpx.Timeout(15,connect=3),trust_env=False,follow_redirects=False,transport=transport)
     def __enter__(self):return self
     def __exit__(self,*args):self.client.close()
     def json(self,method,path,**kwargs):

@@ -27,7 +27,7 @@ def setup(tmp_path, monkeypatch):
         if req.headers.get("authorization")=="Bearer new-key-"+"x"*32:
             req.headers["authorization"]="Bearer "+TOKEN
         return remote(req)
-    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:GeneratorClient(*a,transport=httpx.MockTransport(transport)))
+    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:GeneratorClient(*a,**kw,transport=httpx.MockTransport(transport)))
     cfg=Config(tmp_path,KEY)
     app=create_app(cfg);c=TestClient(app);r=register(c);assert r.status_code==201,r.text
     return cfg,app,c,remote,state,r.json()['id']
@@ -103,7 +103,7 @@ def test_v071_schema_migration_and_no_manual_probe(tmp_path,monkeypatch):
     key=(cfg.root/'signing-key.pem').read_bytes()
     with sqlite3.connect(cfg.root/'catalog.sqlite3') as db:
         db.execute('DROP TABLE generation_service_registry')
-        db.execute('ALTER TABLE generation_services DROP COLUMN config_revision')
+        db.execute('ALTER TABLE generation_services DROP COLUMN verify_tls');db.execute('ALTER TABLE generation_services DROP COLUMN config_revision')
     app=create_app(cfg);c=TestClient(app)
     assert (cfg.root/'signing-key.pem').read_bytes()==key
     assert list_models(c)=={}
@@ -133,7 +133,7 @@ def test_update_fingerprint_normalizes_only_registry_observations(tmp_path,monke
         before=normalized_db_hash(db,ignore_generator_registry=True)
         backup_before=normalized_db_hash(db)
         db.execute('DROP TABLE generation_service_registry')
-        db.execute('ALTER TABLE generation_services DROP COLUMN config_revision');db.commit()
+        db.execute('ALTER TABLE generation_services DROP COLUMN verify_tls');db.execute('ALTER TABLE generation_services DROP COLUMN config_revision');db.commit()
         assert before==normalized_db_hash(db,ignore_generator_registry=True)
     app=create_app(cfg);app.state.refresh_registry_once()
     with sqlite3.connect(cfg.root/'catalog.sqlite3') as db:

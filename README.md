@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.2
+# GaussianSplat-Hub v0.7.3
 
-Generator discovery now runs automatically in Hub; last validated model choices survive connection expiry, failure and restart. The WebUI can append a local timestamp to generated names, and duplicate names are rejected before generation. Existing clients retain the v1 REST contract. For a managed upgrade from v0.7.1, use the reviewed v0.7.2 manager source before updating the Hub image; see [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
+TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. Before upgrading v0.7.2, use the reviewed v0.7.3 manager and preserve the existing signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -40,7 +40,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.2 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.3 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -54,6 +54,8 @@ The first build includes the Viewer and official SPZ encoder. No GPU is required
 4. Search the catalogue and open a model in the viewer.
 
 Loopback is the default bind. For a remote host, use an SSH tunnel such as `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open the same local URL. Restrict ingress and use trusted HTTPS for network access; do not expose bearer keys over untrusted HTTP.
+
+For LAN/VPN use, prefer verified HTTPS using your existing CA. Caddy (recommended) or Nginx terminates TLS outside the Hub using the host certificate/key. Bind the HTTP backend to loopback. The optional Compose CA overlay mounts only the host trust bundle read-only. New installations use `GS_SIGNING=auto` (unsigned without a key). Keep signing enabled for Unity clients at GS-DotNet v0.2.6; StereoKit supports optional signatures. See [TLS setup and migration](docs/TLS.md).
 
 ## 2. Generate content (optional)
 
@@ -139,7 +141,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.2` |
+| Plan an update | `bash manage.sh update server --target v0.7.3` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

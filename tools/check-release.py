@@ -111,6 +111,7 @@ EXPECTED |= {'server/mcp_integration.py','tools/deploy_mcp.py','tests/test_embed
 EXPECTED |= {'tools/mcp-tester.py','tests/test_release_readiness.py','tools/release-env.py','tests/test_release_env.py'}
 EXPECTED |= {'server/ai_services.py','server/ai_schema.py','tests/test_ai_services.py','docs/AI-SERVICES.md'}
 EXPECTED |= {'server/generator_registry.py','tests/test_generator_registry.py'}
+EXPECTED |= {'server/transport.py','compose.ca.yaml','docs/TLS.md','docs/Caddyfile.example','tests/test_transport.py'}
 OPTIONAL = {
     ('tests.test_idol', 'test_official_spz_parity'),
     ('tests.test_server', 'test_official_conversion[splat]'),
@@ -134,7 +135,7 @@ def tree():
 
 
 def version():
-    expected = '0.7.2'
+    expected = '0.7.3'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())

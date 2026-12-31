@@ -11,7 +11,7 @@ def test_mock_duplicate_admission_fails_and_result_kind_follows_move(tmp_path,mo
     app=create_app(Config(tmp_path,KEY,enable_mock=True));c=TestClient(app)
     sid=new_service(c).json()['id']
     remote=FakeRemote('mock',{'content':spz_data(n=25)})
-    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a:remote)
+    monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     first=submit(c,sid);assert first.status_code==202
     id=first.json()['id'];app.state.dispatch_once();assert job(c,id)['status']=='completed'
     m=c.get('/v1/objects/'+id,headers=AUTH).json()['manifest']

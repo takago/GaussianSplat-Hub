@@ -52,3 +52,8 @@ examples/csharp/obj
 examples/cpp/hub-example
 
 .release-venv
+
+# Local certificates and private keys must stay outside source control.
+*.crt
+*.cer
+*.p12

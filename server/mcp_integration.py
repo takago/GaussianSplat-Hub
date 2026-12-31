@@ -62,11 +62,8 @@ class MCPDispatch:
 
 
 def install_mcp(app,cfg):
-    # Validate key before loading SDK. Never reuse REST administrator key.
-    secret=key(cfg.mcp_http_key)
-    settings=Settings('http://localhost',key(cfg.api_key),enable_generation=cfg.mcp_enable_generation,http_key=secret,allowed_hosts=mcp_hosts(cfg.mcp_allowed_hosts))
-    if secret==settings.hub_key:
-        raise HubError('Use a separate MCP HTTP key, not the Hub key.')
+    # Both HTTP MCP and its in-process REST calls use the same Hub key.
+    settings=Settings('http://localhost',key(cfg.api_key),enable_generation=cfg.mcp_enable_generation,allowed_hosts=mcp_hosts(cfg.mcp_allowed_hosts))
     sdk_app=build_sdk_app(settings,InternalRESTTransport(app))
     guarded=PrivateHTTP(sdk_app,settings)
     # Compose lifespans: the existing jobs dispatcher must remain running.

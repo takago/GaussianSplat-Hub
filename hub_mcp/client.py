@@ -75,12 +75,11 @@ class Settings:
     hub_key:str
     allow_http:bool=False
     enable_generation:bool=False
-    http_key:str=''
     allowed_hosts:tuple[str,...]=()
 
     @classmethod
     def env(cls):
-        return cls(origin(os.environ.get('GS_MCP_HUB_URL','http://127.0.0.1:27750'),os.environ.get('GS_MCP_ALLOW_HTTP')=='1'),key(os.environ.get('GS_MCP_HUB_KEY','')),os.environ.get('GS_MCP_ALLOW_HTTP')=='1',os.environ.get('GS_MCP_ENABLE_GENERATION')=='1',os.environ.get('GS_MCP_HTTP_KEY',''))
+        return cls(origin(os.environ.get('GS_MCP_HUB_URL','http://127.0.0.1:27750'),os.environ.get('GS_MCP_ALLOW_HTTP')=='1'),key(os.environ.get('GS_API_KEY') or os.environ.get('GS_MCP_HUB_KEY','')),os.environ.get('GS_MCP_ALLOW_HTTP')=='1',os.environ.get('GS_MCP_ENABLE_GENERATION')=='1')
 
 
 class HubClient:

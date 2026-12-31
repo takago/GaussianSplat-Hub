@@ -38,7 +38,7 @@ async def remote(url,expected_generation=None,secret=None,authority=None):
     import httpx2
     from mcp.client.streamable_http import streamable_http_client
     from hub_mcp.client import key
-    secret=key(secret or os.environ.get('GS_MCP_HTTP_KEY',''))
+    secret=key(secret or os.environ.get('GS_API_KEY',''))
     from hub_mcp.client import mcp_url
     url=mcp_url(url)
     headers={'Authorization':'Bearer '+secret}
@@ -62,10 +62,10 @@ async def embedded():
     import uvicorn
     from server.main import create_app
     from server.config import Config
-    hub_key=secrets.token_hex(32);mcp_key=secrets.token_hex(32)
+    hub_key=secrets.token_hex(32);old_key=secrets.token_hex(32)
     for enabled in (False,True):
         with tempfile.TemporaryDirectory(prefix='embedded-mcp-') as td, socket.socket() as sock:
-            app=create_app(Config(Path(td),hub_key,mcp_enabled=True,mcp_http_key=mcp_key,mcp_enable_generation=enabled,mcp_allowed_hosts='michael:37750'))
+            app=create_app(Config(Path(td),hub_key,mcp_enabled=True,mcp_enable_generation=enabled,mcp_allowed_hosts='michael:37750'))
             sock.bind(('127.0.0.1',0));sock.listen(128)
             port=sock.getsockname()[1]
             server=uvicorn.Server(uvicorn.Config(app,log_level='warning',access_log=False,limit_concurrency=16))
@@ -78,12 +78,12 @@ async def embedded():
                 async with httpx.AsyncClient(base_url=base,trust_env=False,timeout=10) as h:
                     assert (await h.get('/health')).status_code==200
                     assert (await h.post('/mcp',json={})).status_code==401
-                    assert (await h.post('/mcp',headers={'Authorization':'Bearer '+hub_key},json={})).status_code==401
-                    assert (await h.post('/mcp',headers={'Authorization':'Bearer '+mcp_key,'Origin':'http://bad.invalid'},json={})).status_code==403
-                    assert (await h.get('/v1/objects',headers={'Authorization':'Bearer '+mcp_key})).status_code==401
+                    assert (await h.post('/mcp',headers={'Authorization':'Bearer '+old_key},json={})).status_code==401
+                    assert (await h.post('/mcp',headers={'Authorization':'Bearer '+hub_key,'Origin':'http://bad.invalid'},json={})).status_code==403
+                    assert (await h.get('/v1/objects',headers={'Authorization':'Bearer '+old_key})).status_code==401
                     assert (await h.get('/v1/objects',headers={'Authorization':'Bearer '+hub_key})).status_code==200
-                await remote(base+'/mcp',expected_generation=enabled,secret=mcp_key)
-                await remote(base+'/mcp',expected_generation=enabled,secret=mcp_key,authority='michael:37750')
+                await remote(base+'/mcp',expected_generation=enabled,secret=hub_key)
+                await remote(base+'/mcp',expected_generation=enabled,secret=hub_key,authority='michael:37750')
             finally:
                 server.should_exit=True;thread.join(timeout=15)
                 assert not thread.is_alive(),'Embedded SDK shutdown failed'

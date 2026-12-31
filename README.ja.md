@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.4
+# GaussianSplat-Hub v0.7.5
 
-既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．MCPもRESTと同じHTTPSで利用でき，正規ホストを明示して許可します．更新時は既存の稼働設定と署名設定を維持し，レビュー済みv0.7.4の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
+既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．MCPもRESTと同じHTTPSとAPIキー（`GS_API_KEY`）を使用し，正規ホストを明示して許可します．更新時は既存の稼働設定と署名設定を維持し，レビュー済みv0.7.5の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -40,7 +40,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.4 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.5 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -122,7 +122,7 @@ MCPはHubと同じポートの `/mcp` を使用します．別コンテナは不
 bash manage.sh config-mcp server --mcp-mode read --ack-stop
 ```
 
-初回にHubとは異なる専用キーを入力，または新規生成します．キーは `.hub/mcp-server.json` に非公開で保存されます．クライアントは `Authorization: Bearer <MCP専用キー>` を使用します．CaddyによるLAN／VPN内HTTPSで利用する場合は，証明書SANに合う接続先のHost（非標準ポートを含む）を許可します．
+MCP専用キーは廃止し，既存の `GS_API_KEY` を使用します．クライアントは `Authorization: Bearer <Hub APIキー>` を使用します．RESTの管理権限を持つキーなので信頼できるクライアントだけに配布してください．v0.7.4から更新すると旧MCPキーは直ちに無効になり，同じモードの設定コマンドを再実行すると現用オーバーレイから旧キーが除去されます（バックアップには旧設定が残ります）．CaddyによるLAN／VPN内HTTPSで利用する場合は，証明書SANに合う接続先のHost（非標準ポートを含む）を許可します．
 
 ```bash
 bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:37750 --ack-stop
@@ -146,7 +146,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.4` |
+| 更新計画 | `bash manage.sh update server --target v0.7.5` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

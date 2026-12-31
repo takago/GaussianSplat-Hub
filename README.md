@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.4
+# GaussianSplat-Hub v0.7.5
 
-TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. MCP can use the same verified HTTPS endpoint as REST via an explicit Host allowlist. For upgrades use the reviewed v0.7.4 manager and preserve the running configuration and signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
+TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. MCP uses the same verified HTTPS endpoint and API key (`GS_API_KEY`) as REST, with an explicit Host allowlist. For upgrades use the reviewed v0.7.5 manager and preserve the running configuration and signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -40,7 +40,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.4 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.5 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -123,7 +123,7 @@ MCP shares the Hub port at `/mcp`; no separate container is needed. It is disabl
 bash manage.sh config-mcp server --mcp-mode read --ack-stop
 ```
 
-Use a distinct MCP key at the private prompt (or generate one). It is saved in private `.hub/mcp-server.json`. Use `Authorization: Bearer <MCP key>`. For Caddy HTTPS on a private LAN/VPN, add the exact external Host (including non-default port):
+Use the existing Hub `GS_API_KEY` for `Authorization: Bearer <Hub API key>`; no separate MCP key or prompt. Share this administrator credential only with trusted clients. When upgrading from v0.7.4, the old MCP key stops working as soon as the new image starts. Reapply the existing MCP mode to remove the legacy key from the active overlay; backups retain prior settings. For Caddy HTTPS on a private LAN/VPN, add the exact external Host (including non-default port):
 
 ```bash
 bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:37750 --ack-stop
@@ -147,7 +147,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.4` |
+| Plan an update | `bash manage.sh update server --target v0.7.5` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

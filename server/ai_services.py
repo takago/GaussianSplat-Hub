@@ -107,10 +107,10 @@ def base_url(value,allow_http):
     except ValueError:raise AIError('Use a fixed HTTP(S) API base URL (including /v1); HTTP requires explicit opt-in') from None
 
 
-def validate_service(req,hub_key,mcp_key=''):
+def validate_service(req,hub_key):
     url=base_url(req.base_url,req.allow_http)
     if not req.name.strip() or not req.model.strip() or any(ord(c)<32 for c in req.model+req.name):raise AIError('Invalid service name or model')
-    if req.api_key and (any(not 33<=ord(c)<=126 for c in req.api_key) or req.api_key in (hub_key,mcp_key)):raise AIError('Use a distinct printable external API key')
+    if req.api_key and (any(not 33<=ord(c)<=126 for c in req.api_key) or req.api_key==hub_key):raise AIError('Use a distinct printable external API key')
     if req.kind!='llm':
         if req.reasoning_effort!='auto':raise AIError('Reasoning effort applies only to LLM services')
         m=re.fullmatch(r'([1-9][0-9]{0,4})x([1-9][0-9]{0,4})',req.size)
@@ -288,7 +288,7 @@ def install_ai_services(app,cfg,connect,authorize):
 
     @app.post('/v1/ai-services/test',dependencies=[Depends(authorize)],tags=['AI Services'],operation_id='testAIServiceDraft')
     def test_draft(req:AIService,mode:ProbeMode='models'):
-        try:url=validate_service(req,cfg.api_key,cfg.mcp_http_key)
+        try:url=validate_service(req,cfg.api_key)
         except AIError as e:raise HTTPException(422,str(e)) from None
         return probe(req.model_dump()|{'base_url':url},mode)
 
@@ -299,7 +299,7 @@ def install_ai_services(app,cfg,connect,authorize):
                     'roles':{role:((s['id']) if (s:=assigned(c,role)) is not None else None) for role in ROLES}}
     @app.post('/v1/ai-services',status_code=201,dependencies=[Depends(authorize)],tags=['AI Services'],operation_id='registerAIService')
     def register(req:AIService):
-        try:url=validate_service(req,cfg.api_key,cfg.mcp_http_key)
+        try:url=validate_service(req,cfg.api_key)
         except AIError as e:raise HTTPException(422,str(e)) from None
         with closing(connect()) as c:
             c.execute('BEGIN IMMEDIATE')
@@ -314,7 +314,7 @@ def install_ai_services(app,cfg,connect,authorize):
                 if old['api_key']:raise HTTPException(422,'Re-enter or explicitly clear the API key when changing the endpoint or disabling TLS verification')
             data['api_key']=old['api_key']
         resolved=AIService(**data)
-        try:url=validate_service(resolved,cfg.api_key,cfg.mcp_http_key)
+        try:url=validate_service(resolved,cfg.api_key)
         except AIError as e:raise HTTPException(422,str(e)) from None
         return resolved.model_dump()|{'base_url':url}
 

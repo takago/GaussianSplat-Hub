@@ -1,3 +1,14 @@
+# GaussianSplat-Hub v0.7.5
+
+Based on published v0.7.4.
+
+- REST, WebUI and embedded MCP use one administrator API key (`GS_API_KEY`). No separate MCP credential or key prompt; legacy MCP HTTP keys are no longer accepted by the new image.
+- Preserve MCP mode, exact Host allowlist, Origin checks, SDK DNS-rebinding protection and existing HTTPS reverse proxy. Read mode limits advertised MCP tools, not REST privileges of the shared key. Only trusted clients should receive it.
+- Existing private overlay remains readable without edits for image-only update and old-image recovery. Reapply the existing MCP mode after update to remove the obsolete key from the active overlay and container. Historical backups remain private and unchanged.
+- Update MCP Tester, SDK tests, WebUI and documentation. No schema, volume, generator image, API routes, signing or TLS topology changes.
+
+See [MCP migration](docs/MCP.md) and [release verification](docs/RELEASE-CHECK.md).
+
 # GaussianSplat-Hub v0.7.4
 
 Based on published v0.7.3.

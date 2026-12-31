@@ -68,7 +68,7 @@ def main():
     a=p.parse_args()
     try:
         args=arguments(a)
-        secret=key(os.environ.get('GS_MCP_HTTP_KEY') or getpass.getpass('MCP key: '))
+        secret=key(os.environ.get('GS_API_KEY') or getpass.getpass('Hub API key: '))
     except (ValueError, OSError, HubError) as e:
         p.error(str(e))
     try:

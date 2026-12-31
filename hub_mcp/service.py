@@ -114,8 +114,7 @@ class PrivateHTTP:
     """
     def __init__(self,app,settings):
         self.app=app
-        secret=key(settings.http_key)
-        if hmac.compare_digest(secret,settings.hub_key):raise HubError('Use a separate MCP HTTP key, not the Hub key.')
+        secret=key(settings.hub_key)
         self.expected=('Bearer '+secret).encode('ascii')
         self.allowed_hosts=settings.allowed_hosts
 

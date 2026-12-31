@@ -94,7 +94,7 @@ MCP adds `pipeline_capabilities` (assigned capabilities only), `generate_object_
   --args '{"service_id":"IDOL_SERVICE_UUID","name":"Ramen","prompt":"おいしそうな醤油ラーメン","refine_prompt":false}' --apply
 ```
 
-Replace placeholders with actual values. The MCP key comes from `GS_MCP_HTTP_KEY` (use hidden input; not the Hub key); the SSH tunnel must point to the Hub HTTP port. Real inference and GPU quality are separate from mock pipeline tests.
+Replace placeholders with actual values. MCP uses the Hub administrator `GS_API_KEY` (use hidden input; only trusted clients); the SSH tunnel must point to the Hub HTTP port. Real inference and GPU quality are separate from mock pipeline tests.
 
 ## Update and rollback
 

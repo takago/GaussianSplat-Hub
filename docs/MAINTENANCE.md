@@ -87,6 +87,10 @@ bash manage.sh rollback server --apply --ack-stop
 
 Use the new manager source for the update. Additive AI tables and nullable job fields are normalized on a read-only snapshot when comparing catalogue fingerprints. Automatic rollback compares all non-DB files and the complete logical database after the known migration, and refuses if data or AI settings have changed. See [AI services](AI-SERVICES.md#update-and-rollback).
 
+## v0.7.5 MCP / APIキー共通化
+
+v0.7.4からは既存の実効Compose設定を維持してv0.7.5の管理ソースに切り替え，Hub本体のみを更新します．新イメージ起動時点でMCPも `GS_API_KEY` を使用し，旧専用キーを拒否します．クライアントの認証情報を変更してください．更新後に既存モード（readまたはgenerate）で `bash manage.sh config-mcp server --mcp-mode generate --ack-stop`（generateの場合）を実行すると現用オーバーレイから旧キーが削除されます．`--mcp-hosts` を省略すると既存Hostリストを維持します．MCPが無効なら設定不要です．設定変更後は以前のイメージへの自動ロールバックが設定差異で拒否される場合があるため，バックアップを保管し復旧時は設定もレビューしてください．共通キーはRESTの管理権限を持ちます．
+
 ## v0.7.4 MCP / リモートHTTPS
 
 v0.7.3からは既存の実効Compose設定を変更せず，v0.7.4の管理ソースに切り替えてHub本体だけ更新します．次に，必要に応じて `bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:37750 --ack-stop` を実行します（既存の生成許可を維持する場合は generate）．既存のMCPキーとデータを維持します．詳細は[MCP](MCP.md)．

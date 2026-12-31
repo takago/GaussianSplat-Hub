@@ -3,12 +3,9 @@
 The optional private overlay keeps the original Compose recipe unchanged,
 so upgrading an existing Hub image remains an image-only operation.
 """
-import getpass
 import json
 import re
-import secrets
 import sys
-import warnings
 from . import deploy_state as state, deploy_update as update, deploy_backup as backup
 from hub_mcp.transport import mcp_hosts, HubError
 
@@ -18,8 +15,8 @@ def path(d):
 
 
 def valid_key(secret):
-    # Managed keys are hex so Compose cannot interpret interpolation, quotes,
-    # shell syntax, or control characters. Native Config accepts printable keys.
+    # Legacy overlay only: preserve and validate the old 64-hex value so an
+    # image-only update and its rollback retain exactly the running config.
     return isinstance(secret,str) and re.fullmatch(r'[0-9a-fA-F]{64}',secret) is not None
 
 
@@ -30,9 +27,9 @@ def read(d):
     try:
         if not p.is_file() or p.stat().st_mode & 0o077:raise ValueError
         obj=json.loads(p.read_text());env=obj['services']['server']['environment']
-        if (set(env)-{'GS_MCP_ALLOWED_HOSTS'}!={'GS_MCP_ENABLED','GS_MCP_HTTP_KEY','GS_MCP_ENABLE_GENERATION'}
+        if (set(env)-{'GS_MCP_ALLOWED_HOSTS','GS_MCP_HTTP_KEY'}!={'GS_MCP_ENABLED','GS_MCP_ENABLE_GENERATION'}
             or env['GS_MCP_ENABLED']!='1' or env['GS_MCP_ENABLE_GENERATION'] not in ('0','1')
-            or not valid_key(env['GS_MCP_HTTP_KEY']) or obj!={'services':{'server':{'environment':env}}}):raise ValueError
+            or ('GS_MCP_HTTP_KEY' in env and not valid_key(env['GS_MCP_HTTP_KEY'])) or obj!={'services':{'server':{'environment':env}}}):raise ValueError
         if 'GS_MCP_ALLOWED_HOSTS' in env and env['GS_MCP_ALLOWED_HOSTS']!=','.join(mcp_hosts(env['GS_MCP_ALLOWED_HOSTS'])):raise ValueError
         return env
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
@@ -41,19 +38,6 @@ def read(d):
 
 def overlay(d):
     return path(d) if read(d) is not None else None
-
-
-def choose_key(d,old,hub_key):
-    if old:return old['GS_MCP_HTTP_KEY']
-    if not sys.stdin.isatty():raise d.DeployError('First MCP enablement needs an interactive terminal')
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter('error',getpass.GetPassWarning)
-            secret=getpass.getpass('Existing 64-hex MCP key (Enter generates a new private key): ')
-    except getpass.GetPassWarning:raise d.DeployError('Cannot read MCP key without echo') from None
-    secret=secret or secrets.token_hex(32)
-    if not valid_key(secret) or secret==hub_key:raise d.DeployError('Use a separate 64-hex MCP key, not the Hub API key')
-    return secret
 
 
 # Check the actual endpoint from inside the current container, not a host URL.
@@ -75,8 +59,16 @@ if mode=='off':
     # The original REST BodyLimit can return 401 before routing unknown POSTs.
     assert call(os.environ['GS_API_KEY'])[0]==404
 else:
-    key=os.environ['GS_MCP_HTTP_KEY']
-    assert call()[0]==401 and call(os.environ['GS_API_KEY'])[0]==401
+    # The manager also probes the old image during update recovery. Select
+    # the credential by its Config schema, never by retrying a rejected key.
+    from server.config import Config
+    hub_key=os.environ['GS_API_KEY']
+    legacy='mcp_http_key' in Config.__dataclass_fields__
+    old_key=os.environ.get('GS_MCP_HTTP_KEY','')
+    key=old_key if legacy else hub_key
+    assert call()[0]==401 and call('invalid-test-key')[0]==401
+    if legacy:assert call(hub_key)[0]==401
+    elif old_key and old_key!=hub_key:assert call(old_key)[0]==401
     assert call(key,'http://example.invalid')[0]==403
     status,data=call(key)
     assert status==200 and 'result' in json.loads(data) and 'serverInfo' in json.loads(data)['result']
@@ -108,10 +100,8 @@ def configure(d,mode,ack,hosts=None):
     if mode!='off':
         # Verify actual current image includes the integration and dependency;
         # never silently configure a dev1/old Hub image.
-        d.compose('server',project,'exec','-T','server','python','-c','from server.mcp_integration import install_mcp; from mcp.server import MCPServer',quiet=True)
-        secret=choose_key(d,old,hub_key)
-        if secret==hub_key:raise d.DeployError('Use a separate MCP key')
-        new={'GS_MCP_ENABLED':'1','GS_MCP_HTTP_KEY':secret,'GS_MCP_ENABLE_GENERATION':'1' if mode=='generate' else '0'}
+        d.compose('server',project,'exec','-T','server','python','-c','from server.config import Config; from server.mcp_integration import install_mcp; from mcp.server import MCPServer; assert \"mcp_http_key\" not in Config.__dataclass_fields__, \"Update Hub before configuring shared-key MCP\"',quiet=True)
+        new={'GS_MCP_ENABLED':'1','GS_MCP_ENABLE_GENERATION':'1' if mode=='generate' else '0'}
         hosts=hosts if hosts is not None else (old or {}).get('GS_MCP_ALLOWED_HOSTS','')
         if hosts:new['GS_MCP_ALLOWED_HOSTS']=hosts
     else:new=None
@@ -154,4 +144,4 @@ def configure(d,mode,ack,hosts=None):
         except BaseException:print('MCP configuration restored on disk but service recovery failed; inspect Hub status and logs',file=sys.stderr)
         raise
     print('MCP configuration applied. Only Hub recreated; data and generator services retained.')
-    if new is not None:print('MCP key is stored in private .hub/mcp-server.json; do not paste it into logs or chat.')
+    if new is not None:print('MCP uses the existing GS_API_KEY. Share it only with trusted Hub administrators.')

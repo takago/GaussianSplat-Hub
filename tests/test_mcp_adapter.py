@@ -9,7 +9,7 @@ from hub_mcp.service import PrivateHTTP
 
 KEY='a'*32; MCP_KEY='b'*32; ID=str(uuid4())
 
-def client(handler,write=False):return HubClient(Settings('http://localhost:27750',KEY,enable_generation=write,http_key=MCP_KEY),httpx.MockTransport(handler))
+def client(handler,write=False):return HubClient(Settings('http://localhost:27750',KEY,enable_generation=write),httpx.MockTransport(handler))
 
 @pytest.mark.parametrize('url',['https://a.example/path','http://a.example','https://user:pass@host','http://localhost:0','https://host?','https://host#','https://host\\x','file:///tmp/x'])
 def test_origin_refused(url):
@@ -115,21 +115,21 @@ def test_http_guard():
     from starlette.responses import JSONResponse
     calls=[]
     async def backend(scope,receive,send):calls.append(scope);await JSONResponse({'ok':True})(scope,receive,send)
-    guard=PrivateHTTP(backend,Settings('http://localhost',KEY,http_key=MCP_KEY))
+    guard=PrivateHTTP(backend,Settings('http://localhost',KEY))
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=guard),base_url='http://127.0.0.1:27751') as c:
             assert (await c.post('/mcp')).status_code==401
-            assert (await c.post('/mcp',headers={'Authorization':'Bearer '+KEY})).status_code==401
-            h={'Authorization':'Bearer '+MCP_KEY}
+            assert (await c.post('/mcp',headers={'Authorization':'Bearer '+MCP_KEY})).status_code==401
+            h={'Authorization':'Bearer '+KEY}
             assert (await c.post('/mcp',headers={**h,'Origin':'http://evil.example'})).status_code==403
             assert (await c.post('/mcp',headers={**h,'Host':'evil.example'})).status_code==403
             assert (await c.post('/mcp',headers=h)).headers['Cache-Control']=='no-store'
     asyncio.run(run());assert len(calls)==1
 
 
-def test_http_rejects_same_or_missing_token():
-    for k in ('',KEY):
-        with pytest.raises(HubError):PrivateHTTP(None,Settings('http://localhost',KEY,http_key=k))
+def test_http_rejects_invalid_shared_token():
+    for k in ('','short','a'*513,'a'*32+'\n'):
+        with pytest.raises(HubError):PrivateHTTP(None,Settings('http://localhost',k))
 
 
 @pytest.mark.parametrize('bad',['*','*.example.org','https://michael:37750','michael:0','michael:65536','michael:037750','user@michael','michael/','michael,','${HOST}','michael\n:37750','[not-ipv6]','a..b'])

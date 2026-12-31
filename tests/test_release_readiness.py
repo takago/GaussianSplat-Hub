@@ -69,7 +69,7 @@ def test_web_mcp_status_without_secrets(tmp_path,monkeypatch,enabled,generation,
     from server import mcp_integration
     monkeypatch.setattr(mcp_integration,'build_sdk_app',lambda *a:Starlette())
     hub='a'*64;mcp='b'*64
-    app=create_app(Config(tmp_path,hub,mcp_enabled=enabled,mcp_http_key=mcp,mcp_enable_generation=generation))
+    app=create_app(Config(tmp_path,hub,mcp_enabled=enabled,mcp_enable_generation=generation))
     with TestClient(app) as c:
         r=c.get('/');assert r.status_code==200
         assert f'id="mcp-mode">{label}</strong>' in r.text

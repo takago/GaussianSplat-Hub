@@ -86,4 +86,5 @@ def test_mcp_tester_guards(tmp_path):
     a.image.write_bytes(b'x'*(2*1024**2+1))
     with pytest.raises(ValueError,match='2 MiB'):tester.arguments(a)
     assert tester.local_url('http://127.0.0.1:27750/mcp')
+    assert tester.local_url('https://michael:37750/mcp')
     with pytest.raises(Exception):tester.local_url('http://example.invalid/mcp')

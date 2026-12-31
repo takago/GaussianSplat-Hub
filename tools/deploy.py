@@ -648,6 +648,7 @@ def parser():
     m.add_argument('--local-tag',action='store_true',help='Update: use an explicitly reviewed local tag (development only)')
     m.add_argument('--apply',action='store_true',help='Update/rollback: apply the plan; also requires --ack-stop')
     m.add_argument('--mcp-mode',choices=('off','read','generate'),help='config-mcp server: disable, allow reads, or allow generation')
+    m.add_argument('--mcp-hosts',help='config-mcp server: comma-separated exact external Host values (empty clears; omitted preserves)')
     m.add_argument('--backup-dir',type=Path,help='Verify-backup: directory containing a complete backup')
     return p
 
@@ -658,7 +659,7 @@ def main(argv=None):
     d=sys.modules[__name__]
     if args.mode=='manage':
         action=args.action
-        if args.mcp_mode is not None and action!='config-mcp':raise DeployError('--mcp-mode requires config-mcp')
+        if (args.mcp_mode is not None or args.mcp_hosts is not None) and action!='config-mcp':raise DeployError('--mcp-mode and --mcp-hosts require config-mcp')
         if args.apply and action not in ('update','rollback'):raise DeployError('--apply requires update or rollback')
         if (args.target or args.local_tag) and action!='update':raise DeployError('--target and --local-tag require update')
         if args.include_preview and action!='check-update':raise DeployError('--include-preview requires check-update')
@@ -750,7 +751,7 @@ def legacy_main(args):
         return
     if args.action=='config-mcp':
         if names!=['server'] or args.mcp_mode is None:raise DeployError('Use config-mcp server --mcp-mode off|read|generate --ack-stop')
-        return deploy_mcp.configure(sys.modules[__name__],args.mcp_mode,args.ack_stop)
+        return deploy_mcp.configure(sys.modules[__name__],args.mcp_mode,args.ack_stop,args.mcp_hosts)
     if args.action=='register':
         if 'server' in names:raise DeployError('Select generator(s) to register')
         for name in names:register_local(name,project_for('server'))

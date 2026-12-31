@@ -14,6 +14,7 @@ class Config:
     mcp_enabled:bool=False
     mcp_http_key:str=field(default="",repr=False)
     mcp_enable_generation:bool=False
+    mcp_allowed_hosts:str=""
     @classmethod
     def env(cls):
         key=os.environ.get('GS_API_KEY','')
@@ -23,4 +24,5 @@ class Config:
         return cls(Path(os.environ.get('GS_DATA_DIR','data')).resolve(),key,{'0':False,'1':True,'auto':None}[mode],public_read=os.environ.get('GS_PUBLIC_READ','0')=='1',
             enable_mock=os.environ.get('GS_ENABLE_MOCK','0')=='1',
             mcp_enabled=os.environ.get('GS_MCP_ENABLED','0')=='1',mcp_http_key=os.environ.get('GS_MCP_HTTP_KEY',''),
-            mcp_enable_generation=os.environ.get('GS_MCP_ENABLE_GENERATION','0')=='1')
+            mcp_enable_generation=os.environ.get('GS_MCP_ENABLE_GENERATION','0')=='1',
+            mcp_allowed_hosts=os.environ.get('GS_MCP_ALLOWED_HOSTS',''))

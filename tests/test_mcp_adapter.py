@@ -130,3 +130,21 @@ def test_http_guard():
 def test_http_rejects_same_or_missing_token():
     for k in ('',KEY):
         with pytest.raises(HubError):PrivateHTTP(None,Settings('http://localhost',KEY,http_key=k))
+
+
+@pytest.mark.parametrize('bad',['*','*.example.org','https://michael:37750','michael:0','michael:65536','michael:037750','user@michael','michael/','michael,','${HOST}','michael\n:37750','[not-ipv6]','a..b'])
+def test_invalid_mcp_authority(bad):
+    from hub_mcp.transport import mcp_hosts
+    with pytest.raises(HubError):mcp_hosts(bad)
+
+
+def test_mcp_authorities_and_url():
+    from hub_mcp.transport import mcp_hosts,mcp_host_allowed,mcp_sdk_hosts,mcp_url
+    allowed=mcp_hosts('Michael:37750,hub.example.org,[2001:db8::1]:443,michael:37750')
+    assert allowed==('michael:37750','hub.example.org','[2001:db8::1]:443')
+    assert all(mcp_host_allowed(h,allowed) for h in (*allowed,'localhost','127.0.0.1:65535','[::1]:8000','MICHAEL:37750'))
+    assert not any(mcp_host_allowed(h,allowed) for h in ('michael','michael:443','evil.invalid','127.0.0.1.evil.invalid','localhost:0','[::1]:65536'))
+    assert set(allowed)<=set(mcp_sdk_hosts(allowed))
+    assert mcp_url('https://michael:37750/mcp') and mcp_url('https://[2001:db8::1]:443/mcp')
+    for url in ('http://michael:37750/mcp','https://user@host/mcp','https://host/mcp?','https://host/mcp#','https://host/mcp/','https://host:0/mcp'):
+        with pytest.raises(HubError):mcp_url(url)

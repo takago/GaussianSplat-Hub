@@ -1,8 +1,8 @@
-# Hub 内蔵 MCP / Embedded private MCP (v0.7.1)
+# Hub 内蔵 MCP / Embedded private MCP (v0.7.4)
 
 MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 
-**Security:** use a distinct MCP key, not `GS_API_KEY`. Generation/cancellation are disabled unless explicitly enabled. All HTTP requests to `/mcp` require the MCP key; the REST API still requires the Hub key. The HTTP guard rejects Origin and non-localhost Host headers; the SDK's own transport security remains enabled. Host checking is DNS-rebinding protection, **not a network firewall**. Hub on `0.0.0.0` still exposes its port on the network. Restrict ingress and use SSH tunnels or trusted HTTPS where applicable; never expose bearer keys over untrusted plaintext HTTP. When using Caddy/Nginx, block external `/mcp` and `/mcp/*` and do not rewrite Host to localhost. Use a loopback SSH tunnel for embedded HTTP MCP, or the stdio bridge over HTTPS REST. No OAuth, per-user credentials, arbitrary file paths/URLs, content deletion or Docker management tools. Tool annotations are hints, not an approval mechanism. The trusted operator can see private catalogue/job metadata. Treat returned metadata as untrusted data.
+**Security:** use a distinct MCP key, not `GS_API_KEY`. Generation/cancellation are disabled unless explicitly enabled. All HTTP requests to `/mcp` require the MCP key; the REST API still requires the Hub key. The HTTP guard rejects every Origin header and Hosts not on the exact allowlist (loopback is always allowed); the SDK validates the same allowlist independently. Host checking is DNS-rebinding protection, **not a network firewall**. Hub on `0.0.0.0` still exposes its port on the network. Restrict ingress and use SSH tunnels or trusted HTTPS where applicable; never expose bearer keys over untrusted plaintext HTTP. When using Caddy/Nginx, preserve the original Host including the non-default port; permit only the configured external authorities, and keep the HTTP backend private. Never rewrite Host to localhost. SSH tunnels and the stdio bridge over HTTPS REST remain supported. No OAuth, per-user credentials, arbitrary file paths/URLs, content deletion or Docker management tools. Tool annotations are hints, not an approval mechanism. The trusted operator can see private catalogue/job metadata. Treat returned metadata as untrusted data.
 
 ## 既存 Docker 環境 / Managed Docker
 
@@ -32,6 +32,29 @@ No global prune, volume deletion or automatic sidecar removal. If its name diffe
 
 ## Client test / クライアント試験
 
+### Recommended: existing Caddy HTTPS on LAN/VPN
+
+After upgrading the Hub with the existing settings, configure the exact HTTPS authority (not a URL). Pause jobs/writes before changing the MCP configuration; keep the previous mode if already enabled:
+
+```sh
+bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:37750 --ack-stop
+```
+
+Use the real hostname from the certificate SAN. Multiple names are comma-separated, e.g. `michael:37750,michael.example.edu:37750`. Do not use wildcards or allow arbitrary Hosts. A standard HTTPS URL without a port uses the bare hostname. Omission of `--mcp-hosts` preserves the previous list across read/generate changes; `--mcp-hosts ''` clears remote Hosts. Old managed overlays remain valid and retain local-only access until configured. Do not change the Caddy Host header. Restrict the Hub HTTP backend to loopback and the proxy to authorized LAN/VPN clients. After applying the new configuration, remove any former `/mcp` proxy block.
+
+From the client, using its system CA trust (no certificate bypass):
+
+```sh
+read -rsp 'MCP HTTP key: ' GS_MCP_HTTP_KEY; echo
+export GS_MCP_HTTP_KEY
+.mcp-venv/bin/python tools/test-mcp-sdk.py --url https://michael.example.edu:37750/mcp
+.mcp-venv/bin/python tools/mcp-tester.py --url https://michael.example.edu:37750/mcp hub_info
+```
+
+Use `Authorization: Bearer <MCP key>` in the MCP client. The key is independent from the REST administrator key. Browser Origin requests are intentionally not supported; this endpoint is for trusted native/agent clients, not public OAuth hosting.
+
+### Alternative: local HTTP / SSH tunnel
+
 From artemis use a separate terminal for the SSH tunnel (example published port 27750 on michael):
 
 ```sh
@@ -60,7 +83,7 @@ The operator should pause clients and finish jobs each time. Configuration chang
 
 ## Native Hub / ネイティブ版
 
-Install both requirements in the Hub environment. Set `GS_MCP_ENABLED=1`, `GS_MCP_HTTP_KEY` (distinct secret, 24–512 printable ASCII without spaces) and `GS_MCP_ENABLE_GENERATION=0` in the process environment, then start Hub as usual. Invalid or reused keys fail startup when MCP is enabled. With MCP disabled, SDK is not imported. Do not set `GS_MCP_HUB_URL` or `GS_MCP_HUB_KEY` for embedded MCP; the internal adapter uses the existing Hub credential in memory.
+Install both requirements in the Hub environment. Set `GS_MCP_ENABLED=1`, `GS_MCP_HTTP_KEY` (distinct secret, 24–512 printable ASCII without spaces) and `GS_MCP_ENABLE_GENERATION=0` in the process environment, then start Hub as usual. For HTTPS proxy access also set `GS_MCP_ALLOWED_HOSTS=michael.example.edu:37750` (comma-separated exact authorities). Invalid or reused keys fail startup when MCP is enabled. With MCP disabled, SDK is not imported. Do not set `GS_MCP_HUB_URL` or `GS_MCP_HUB_KEY` for embedded MCP; the internal adapter uses the existing Hub credential in memory.
 
 ## Optional stdio bridge / クライアント側 stdio
 
@@ -91,7 +114,7 @@ Install `requirements.txt`, `requirements-dev.txt` and `requirements-mcp.txt` in
 
 ## MCP Tester: 実機生成・ジョブ確認
 
-Use the same client venv and SSH tunnel described above. The CLI lists advertised tool schemas when no tool is specified; it never retries a submission automatically. For the read-only tests:
+Use the same client venv and either verified HTTPS or the SSH tunnel described above. The CLI lists advertised tool schemas when no tool is specified; it never retries a submission automatically. For the read-only tests:
 
 ```bash
 .mcp-venv/bin/python tools/mcp-tester.py --url http://127.0.0.1:27751/mcp

@@ -40,6 +40,7 @@ def test_dispatch_lifespan_and_in_process_rest(tmp_path,monkeypatch):
     events=[]
     def fake_sdk(settings,transport):
         assert settings.hub_key==HUB and settings.http_key==MCP and not settings.enable_generation
+        assert settings.allowed_hosts==('michael:37750','hub.example.org')
         client=HubClient(settings,transport)
         @asynccontextmanager
         async def lifespan(app):
@@ -52,13 +53,20 @@ def test_dispatch_lifespan_and_in_process_rest(tmp_path,monkeypatch):
             return JSONResponse({'version':info['version'],'total':result['total']})
         return Starlette(routes=[Route('/mcp',call,methods=['POST'])],lifespan=lifespan)
     monkeypatch.setattr(integration,'build_sdk_app',fake_sdk)
-    app=create_app(Config(tmp_path,HUB,mcp_enabled=True,mcp_http_key=MCP))
+    app=create_app(Config(tmp_path,HUB,mcp_enabled=True,mcp_http_key=MCP,mcp_allowed_hosts='michael:37750,hub.example.org'))
     with TestClient(app,base_url='http://localhost') as c:
         assert events==['start']
         assert c.post('/mcp',json={}).status_code==401
         assert c.post('/mcp',headers=AUTH,json={}).status_code==401
         assert c.post('/mcp',headers={**MAUTH,'Origin':'http://bad.invalid'},json={}).status_code==403
         assert c.post('/mcp',headers={**MAUTH,'Host':'bad.invalid'},json={}).status_code==403
+        for host in ('michael:37750','MICHAEL:37750','hub.example.org'):
+            assert c.post('/mcp',headers={'Host':host},json={}).status_code==401
+            assert c.post('/mcp',headers={**MAUTH,'Host':host,'Origin':'https://'+host},json={}).status_code==403
+            assert c.post('/mcp',headers={**MAUTH,'Host':host},json={}).status_code==200
+        for host in ('michael','michael:37751','hub.example.org.evil','localhost:0','localhost:99999','michael:37750,evil.invalid'):
+            assert c.post('/mcp',headers={**MAUTH,'Host':host,'X-Forwarded-Host':'michael:37750'},json={}).status_code==403
+        assert c.post('/mcp',headers=[('Authorization','Bearer '+MCP),('Host','michael:37750'),('Host','evil.invalid')],json={}).status_code==403
         r=c.post('/mcp',headers=MAUTH,json={});assert r.status_code==200 and r.json()['total']==0
         assert r.headers['cache-control']=='no-store'
         assert c.get('/v1/objects',headers=MAUTH).status_code==401
@@ -136,12 +144,16 @@ def test_configure_only_hub_and_revert_on_probe_failure(tmp_path,monkeypatch,fai
         with pytest.raises(deploy.DeployError,match='fake probe'):deploy_mcp.configure(deploy,'read',True)
         assert deploy_mcp.read(deploy) is None
     else:
-        deploy_mcp.configure(deploy,'read',True)
+        deploy_mcp.configure(deploy,'read',True,'Michael:37750, hub.example.org')
+        assert deploy_mcp.read(deploy)['GS_MCP_ALLOWED_HOSTS']=='michael:37750,hub.example.org'
         assert deploy_mcp.read(deploy)['GS_MCP_HTTP_KEY']==MCP
         deploy_mcp.configure(deploy,'generate',True)
         assert deploy_mcp.read(deploy)['GS_MCP_ENABLE_GENERATION']=='1'
+        assert deploy_mcp.read(deploy)['GS_MCP_ALLOWED_HOSTS']=='michael:37750,hub.example.org'
+        deploy_mcp.configure(deploy,'generate',True,'')
+        assert 'GS_MCP_ALLOWED_HOSTS' not in deploy_mcp.read(deploy)
         deploy_mcp.configure(deploy,'off',True)
         assert deploy_mcp.read(deploy) is None
     recreates=[a for a in calls if len(a)>2 and a[2]=='up']
-    assert len(recreates)==(2 if failure else 3)
+    assert len(recreates)==(2 if failure else 4)
     assert all(a[0]=='server' and a[-1]=='server' and '--no-deps' in a and '--no-build' in a and '--pull' in a for a in recreates)

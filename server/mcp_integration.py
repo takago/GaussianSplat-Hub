@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import anyio
 import httpx
 from starlette.responses import JSONResponse
-from hub_mcp.client import Settings, HubError, MAX_JSON, key
+from hub_mcp.client import Settings, HubError, MAX_JSON, key, mcp_hosts
 from hub_mcp.service import PrivateHTTP, build_sdk_app
 
 
@@ -64,7 +64,7 @@ class MCPDispatch:
 def install_mcp(app,cfg):
     # Validate key before loading SDK. Never reuse REST administrator key.
     secret=key(cfg.mcp_http_key)
-    settings=Settings('http://localhost',key(cfg.api_key),enable_generation=cfg.mcp_enable_generation,http_key=secret)
+    settings=Settings('http://localhost',key(cfg.api_key),enable_generation=cfg.mcp_enable_generation,http_key=secret,allowed_hosts=mcp_hosts(cfg.mcp_allowed_hosts))
     if secret==settings.hub_key:
         raise HubError('Use a separate MCP HTTP key, not the Hub key.')
     sdk_app=build_sdk_app(settings,InternalRESTTransport(app))

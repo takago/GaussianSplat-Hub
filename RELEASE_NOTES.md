@@ -1,3 +1,13 @@
+# GaussianSplat-Hub v0.7.4
+
+Based on published v0.7.3.
+
+- Embedded MCP supports verified HTTPS via Caddy/Nginx on the same port as REST and WebUI. Explicit exact Host allowlist in `config-mcp --mcp-hosts`; localhost remains permitted. SDK DNS-rebinding checks and the independent bearer key remain enabled. Browser Origin requests remain rejected. No proxy Host rewrite or separate MCP port/container.
+- Existing MCP configuration/mode/key, catalogue, signing, REST and generator services unchanged. Apply the image update first and configure remote Host access separately. The tester accepts verified HTTPS, with no remote HTTP bypass.
+- See `docs/MCP.md` and `docs/RELEASE-CHECK.md`; actual SDK/Docker/proxy acceptance required before publishing.
+
+---
+
 # GaussianSplat-Hub v0.7.3
 
 ## Candidate changes

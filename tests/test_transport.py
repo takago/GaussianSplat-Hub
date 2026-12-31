@@ -161,8 +161,6 @@ def test_external_https_proxy_over_plain_http_backend(certificates,tmp_path,monk
             assert r.status_code==200
         class Proxy(BaseHTTPRequestHandler):
             def forward(self):
-                if self.path.split('?',1)[0].rstrip('/')=='/mcp' or self.path.startswith('/mcp/'):
-                    self.send_error(403);return
                 body=self.rfile.read(int(self.headers.get('Content-Length','0')))
                 conn=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
                 try:
@@ -184,7 +182,7 @@ def test_external_https_proxy_over_plain_http_backend(certificates,tmp_path,monk
             assert c.get('/health').status_code==200
             assert c.get('/v1/info').status_code==401
             assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
-            assert c.get('/mcp').status_code==403
+            assert c.get('/mcp').status_code==404 # MCP disabled, proxy does not block the route
             data=spz_data();r=c.post('/v1/objects',headers=AUTH,data={'name':'proxy-test'},files={'model':('test.spz',data)})
             assert r.status_code==201,r.text
             e=r.json();assert e['signature'] is None

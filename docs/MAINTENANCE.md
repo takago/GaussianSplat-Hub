@@ -87,6 +87,10 @@ bash manage.sh rollback server --apply --ack-stop
 
 Use the new manager source for the update. Additive AI tables and nullable job fields are normalized on a read-only snapshot when comparing catalogue fingerprints. Automatic rollback compares all non-DB files and the complete logical database after the known migration, and refuses if data or AI settings have changed. See [AI services](AI-SERVICES.md#update-and-rollback).
 
+## v0.7.4 MCP / リモートHTTPS
+
+v0.7.3からは既存の実効Compose設定を変更せず，v0.7.4の管理ソースに切り替えてHub本体だけ更新します．次に，必要に応じて `bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:37750 --ack-stop` を実行します（既存の生成許可を維持する場合は generate）．既存のMCPキーとデータを維持します．詳細は[MCP](MCP.md)．
+
 ## v0.7.3 TLS / 鍵管理
 
 既存v0.7.2の署名設定と実効Compose設定を維持したまま更新し，その後で必要に応じてCAオーバーレイを適用し，Caddy等で外部TLS終端を設定してください．管理スクリプトは新設されたTLS設定を含むSQLite移行を正規化します．詳細は[TLS移行手順](TLS.md)を参照してください．外部PKIのファイル自体はHubのバックアップ対象ではありません．

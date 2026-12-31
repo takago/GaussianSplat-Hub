@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect/call a private embedded MCP endpoint through a local SSH tunnel."""
+"""Inspect/call a private embedded MCP endpoint over verified HTTPS or local HTTP."""
 import argparse
 import asyncio
 import base64
@@ -8,22 +8,18 @@ import json
 import os
 from pathlib import Path
 import sys
-from urllib.parse import urlsplit
+import ssl
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hub_mcp.client import key, HubError
+from hub_mcp.client import key, HubError, mcp_url
 
 WRITES = {'submit_text_job', 'submit_image_job', 'cancel_job','generate_object_from_text','generate_scene_from_text'}
 MAX_IMAGE = 2 * 1024**2
 
 
 def local_url(value):
-    u = urlsplit(value)
-    if (u.scheme != 'http' or u.hostname not in ('127.0.0.1', 'localhost', '::1')
-            or u.path != '/mcp' or u.username is not None or u.password is not None
-            or u.query or u.fragment):
-        raise argparse.ArgumentTypeError('Use http://127.0.0.1:PORT/mcp (SSH tunnel for remote Hub)')
-    return value
+    try:return mcp_url(value)
+    except HubError as exc:raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def arguments(a):
@@ -48,7 +44,7 @@ async def run(a, args, secret):
     from mcp import Client
     from mcp.client.streamable_http import streamable_http_client
     async with httpx2.AsyncClient(headers={'Authorization':'Bearer '+secret},
-                                  trust_env=False, follow_redirects=False, timeout=60) as http:
+                                  trust_env=False, verify=ssl.create_default_context(), follow_redirects=False, timeout=60) as http:
         async with Client(streamable_http_client(a.url, http_client=http),read_timeout_seconds=60) as client:
             tools = (await client.list_tools()).tools
             if a.tool is None:

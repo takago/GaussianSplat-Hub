@@ -1,6 +1,6 @@
-# v0.7.3 regular release verification
+# v0.7.4 regular release verification
 
-Regular release v0.7.3 based on published v0.7.2. Do not publish before preparation and acceptance. Preserve the running effective Compose configuration for image-only updates; apply the optional CA overlay and proxy topology changes only after the image update. Use a reviewed Git checkout, not the live volume, for development tests.
+Regular release v0.7.4 based on published v0.7.3. Do not publish before preparation and acceptance. Preserve the running effective Compose configuration for image-only updates; apply the optional CA overlay and proxy topology changes only after the image update. Use a reviewed Git checkout, not the live volume, for development tests.
 
 ## Local checks (artemis or another development host)
 
@@ -34,7 +34,7 @@ The `--synthetic` option uses an offline DOM test and canvas video stream withou
 ## Deployment acceptance (michael or isolated equivalent)
 
 - Finish all client jobs and remote cleanup, pause writes and direct generator clients, verify backup. Confirm scope and image IDs with `manage.sh version`.
-- Update the Hub only from a reviewed candidate local tag (e.g. a previously reviewed v0.7.3 test image; verify the final candidate too) if testing the new image before publication. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
+- Update the Hub only from a reviewed candidate local tag (e.g. a previously reviewed v0.7.4 test image; verify the final candidate too) if testing the new image before publication. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
 - Verify existing SPZ/GLB delivery and actual browser rendering. With generation explicitly enabled, use MCP Tester to create a GaussianArt circle, LLM free art if configured, an Idol Object and a UniSHARP Scene; check job completion and catalogue results. Test read/off/generate mode and denial as appropriate. Check no old MCP container is running. Do not publish credentials.
 - Test backup restore to an isolated volume and verify contents/signature. Review failure recovery on a disposable installation: a deliberately bad candidate should not commit; recovery must not overwrite production data. Generator-image updates require their own deployment-specific acceptance and are not needed just to upgrade the Hub. Record hardware/versions, results and any remaining limitations.
 
@@ -44,9 +44,11 @@ The `--synthetic` option uses an offline DOM test and canvas video stream withou
 
 - Use the reviewed v0.7.2 manager source before the image-only update; the old manager cannot normalize the new registry schema. Test a copy of the v0.7.1 volume, verify the same signing fingerprint, content, credentials and history. Check persisted model choices after 60 seconds, restart, offline/online transitions, automatic discovery and job submission without manual tests, name collisions, and existing GS-DotNet v0.2.6 Unity/StereoKit/Quest clients without recompiling. Test the name timestamp checkbox in both WebUI forms.
 
-- Test the v0.7.2 → v0.7.3 migration with signed data, explicit old signing setting and unchanged keys/IDs. Verify new unsigned catalogue with no key, old signed content and signature failures, `verify_tls` migration and service isolation, actual TLS endpoints using trusted lab CA, CA overlay plus Caddy or Nginx reverse proxy, loopback-only backend, public HTTPS with no TLS key in Hub, /mcp denied through proxy, missing/mismatched certificate rejection, certificate renewal/reload, private key permissions and no PKI secrets in backups/source. Check existing signed Unity/StereoKit/Quest, unsigned StereoKit and explicitly record the v0.2.6 Unity unsigned limitation. See [TLS](TLS.md).
+- Test the v0.7.2 → v0.7.3 migration with signed data, explicit old signing setting and unchanged keys/IDs. Verify new unsigned catalogue with no key, old signed content and signature failures, `verify_tls` migration and service isolation, actual TLS endpoints using trusted lab CA, CA overlay plus Caddy or Nginx reverse proxy, loopback-only backend, public HTTPS with no TLS key in Hub, MCP Host/Origin/auth denial and explicit allowed Host through proxy, missing/mismatched certificate rejection, certificate renewal/reload, private key permissions and no PKI secrets in backups/source. Check existing signed Unity/StereoKit/Quest, unsigned StereoKit and explicitly record the v0.2.6 Unity unsigned limitation. See [TLS](TLS.md).
 
-Do not attest acceptance until all applicable checks for the regular release have been reviewed. Preserve the v0.7.2 release workflow and strict dependency checks.
+- Test v0.7.3 → v0.7.4 image-only update with legacy MCP overlay (both modes and off). Configure the exact external Host after updating; test SDK initialize/list/tools via Caddy HTTPS using the system CA and the original MCP key. Confirm invalid/missing key, REST key, wrong Host, duplicate Host, any Origin (including empty) are denied, and the backend is unreachable over remote plaintext HTTP; test old localhost access, mode changes preserving the allowlist, explicit clearing, and rollback of configuration on failed probe. Remove any old proxy block only after configuration. Confirm generator services, REST/WebUI, volumes and signing policy unchanged.
+
+Do not attest acceptance until all applicable checks for the regular release have been reviewed. Preserve the established release workflow and strict dependency checks.
 
 ## Publish (only after the above checks)
 

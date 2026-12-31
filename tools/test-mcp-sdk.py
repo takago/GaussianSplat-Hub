@@ -3,6 +3,7 @@
 import asyncio
 import argparse
 import os
+import ssl
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -33,15 +34,16 @@ async def main():
                 r=await c.call_tool('submit_text_job',{'service_id':'00000000-0000-4000-8000-000000000001','model':'gaussianart-static','name':'smoke','prompt':'light'});assert not r.is_error
     assert calls==['/v1/info','/v1/ai-services','/v1/info','/v1/ai-services','/v1/jobs','/v1/jobs'];print('MCP SDK tool discovery/invocation: PASS')
 
-async def remote(url,expected_generation=None,secret=None):
+async def remote(url,expected_generation=None,secret=None,authority=None):
     import httpx2
     from mcp.client.streamable_http import streamable_http_client
     from hub_mcp.client import key
     secret=key(secret or os.environ.get('GS_MCP_HTTP_KEY',''))
-    from urllib.parse import urlsplit
-    u=urlsplit(url)
-    if u.scheme!='http' or u.hostname not in ('127.0.0.1','localhost','::1') or u.path!='/mcp' or u.username is not None or u.password is not None or u.query or u.fragment:raise SystemExit('Use a localhost /mcp URL or SSH tunnel')
-    async with httpx2.AsyncClient(headers={'Authorization':'Bearer '+secret},follow_redirects=False,trust_env=False,timeout=60) as http:
+    from hub_mcp.client import mcp_url
+    url=mcp_url(url)
+    headers={'Authorization':'Bearer '+secret}
+    if authority is not None:headers['Host']=authority # embedded test only, simulate proxy-preserved Host
+    async with httpx2.AsyncClient(headers=headers,follow_redirects=False,trust_env=False,verify=ssl.create_default_context(),timeout=60) as http:
         async with Client(streamable_http_client(url,http_client=http),read_timeout_seconds=60) as c:
             names={t.name for t in (await c.list_tools()).tools}
             assert {'hub_info','search_contents','get_content','pipeline_capabilities'}<=names
@@ -63,7 +65,7 @@ async def embedded():
     hub_key=secrets.token_hex(32);mcp_key=secrets.token_hex(32)
     for enabled in (False,True):
         with tempfile.TemporaryDirectory(prefix='embedded-mcp-') as td, socket.socket() as sock:
-            app=create_app(Config(Path(td),hub_key,mcp_enabled=True,mcp_http_key=mcp_key,mcp_enable_generation=enabled))
+            app=create_app(Config(Path(td),hub_key,mcp_enabled=True,mcp_http_key=mcp_key,mcp_enable_generation=enabled,mcp_allowed_hosts='michael:37750'))
             sock.bind(('127.0.0.1',0));sock.listen(128)
             port=sock.getsockname()[1]
             server=uvicorn.Server(uvicorn.Config(app,log_level='warning',access_log=False,limit_concurrency=16))
@@ -81,6 +83,7 @@ async def embedded():
                     assert (await h.get('/v1/objects',headers={'Authorization':'Bearer '+mcp_key})).status_code==401
                     assert (await h.get('/v1/objects',headers={'Authorization':'Bearer '+hub_key})).status_code==200
                 await remote(base+'/mcp',expected_generation=enabled,secret=mcp_key)
+                await remote(base+'/mcp',expected_generation=enabled,secret=mcp_key,authority='michael:37750')
             finally:
                 server.should_exit=True;thread.join(timeout=15)
                 assert not thread.is_alive(),'Embedded SDK shutdown failed'

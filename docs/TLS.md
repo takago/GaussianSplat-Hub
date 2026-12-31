@@ -31,9 +31,6 @@ For a new installation the default bind is already loopback. Do not expose the H
 https://michael.example.edu:27751 {
     tls /etc/ssl/certs/michael-fullchain.pem /etc/ssl/private/michael.key
 
-    @private_mcp path /mcp /mcp/*
-    respond @private_mcp 403
-
     reverse_proxy 127.0.0.1:27750
 }
 ```
@@ -48,11 +45,11 @@ curl --fail --show-error https://michael.example.edu:27751/health
 
 On certificate renewal, reload Caddy through the host service procedure (force reload if unchanged config is skipped), not the Hub. Check the actual served certificate and that the clients trust the laboratory CA. See [Caddy TLS](https://caddyserver.com/docs/caddyfile/directives/tls), [reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), and [running Caddy](https://caddyserver.com/docs/running). The example assumes the HTTPS port is free and Caddy is already running; for a new host use the normal installation/start procedure. Caddy may also set up HTTP redirects; use the host's existing global HTTP policy and never send bearer keys to a plaintext URL.
 
-Keep the upstream Host header unchanged and do not enable proxy-header trust in the Hub. Do not cache private responses, strip authentication, or alter the body or signature. Check authenticated `/v1/info`, `/viewer/`, OpenAPI, large uploads and downloads and camera capture. The embedded HTTP MCP deliberately requires localhost Host and no Origin. Do not rewrite Host to localhost to bypass this restriction: keep `/mcp` blocked in the external proxy and use the existing SSH tunnel or the client-side stdio bridge via HTTPS REST. Other reverse proxies should implement the same isolation.
+Keep the upstream Host header unchanged and do not enable proxy-header trust in the Hub. Do not cache private responses, strip authentication, or alter the body or signature. Check authenticated `/v1/info`, `/viewer/`, OpenAPI, large uploads and downloads and camera capture. For embedded MCP, enable it explicitly and configure the exact external Host with `bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:27751 --ack-stop` (use generate only if intended). Keep the actual Host unchanged; the Hub guard and SDK validate it, reject all Origin headers, and require the distinct MCP bearer key. Do not expose the backend over external plaintext HTTP. Localhost/SSH tunnels remain supported. Remove an old proxy `/mcp` block only after the new Hub is configured.
 
-Existing Nginx users may instead use a server block with `listen 27751 ssl;`, the same server certificate/key and `proxy_pass http://127.0.0.1:27750;`; preserve Host, block `/mcp` and `/mcp/…`, configure body/timeout limits for uploads, disable inappropriate caching/buffering, validate and reload with the normal procedure. No Hub changes are needed for either proxy.
+Existing Nginx users may instead use a server block with `listen 27751 ssl;`, the same server certificate/key and `proxy_pass http://127.0.0.1:27750;`; preserve the original Host including any port (e.g. `proxy_set_header Host $http_host;`), configure body/timeout limits for uploads, disable inappropriate caching/buffering, validate and reload with the normal procedure. No Hub changes are needed for either proxy.
 
-各ホストでCaddy等にTLS終端を集約し，Hubは従来のHTTPのままとします．既存CA・ホスト証明書を用い，HubにTLS秘密鍵を渡しません．27750番はループバック限定，27751番はHTTPSの例です．ポートと証明書SANに合うホスト名は環境に合わせてください．既存HTTPクライアントのURLはHTTPSへ変更が必要です．MCPのlocalhost制限は解除しません．
+各ホストでCaddy等にTLS終端を集約し，Hubは従来のHTTPのままとします．既存CA・ホスト証明書を用い，HubにTLS秘密鍵を渡しません．27750番はループバック限定，27751番はHTTPSの例です．ポートと証明書SANに合うホスト名は環境に合わせてください．既存HTTPクライアントのURLはHTTPSへ変更が必要です．MCPも正規Hostの許可設定により同じHTTPS経由で利用できます．
 
 ## 2. Outbound TLS trust (independent of inbound TLS)
 

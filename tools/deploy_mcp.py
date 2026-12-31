@@ -10,6 +10,7 @@ import secrets
 import sys
 import warnings
 from . import deploy_state as state, deploy_update as update, deploy_backup as backup
+from hub_mcp.transport import mcp_hosts, HubError
 
 
 def path(d):
@@ -29,9 +30,10 @@ def read(d):
     try:
         if not p.is_file() or p.stat().st_mode & 0o077:raise ValueError
         obj=json.loads(p.read_text());env=obj['services']['server']['environment']
-        if (set(env)!={'GS_MCP_ENABLED','GS_MCP_HTTP_KEY','GS_MCP_ENABLE_GENERATION'}
+        if (set(env)-{'GS_MCP_ALLOWED_HOSTS'}!={'GS_MCP_ENABLED','GS_MCP_HTTP_KEY','GS_MCP_ENABLE_GENERATION'}
             or env['GS_MCP_ENABLED']!='1' or env['GS_MCP_ENABLE_GENERATION'] not in ('0','1')
             or not valid_key(env['GS_MCP_HTTP_KEY']) or obj!={'services':{'server':{'environment':env}}}):raise ValueError
+        if 'GS_MCP_ALLOWED_HOSTS' in env and env['GS_MCP_ALLOWED_HOSTS']!=','.join(mcp_hosts(env['GS_MCP_ALLOWED_HOSTS'])):raise ValueError
         return env
     except (OSError,ValueError,TypeError,KeyError,AttributeError):
         raise d.DeployError('Invalid private MCP configuration; inspect it locally without sharing secrets') from None
@@ -59,10 +61,11 @@ def choose_key(d,old,hub_key):
 PROBE='''import os,urllib.request,urllib.error,json,sys
 base='http://127.0.0.1:8000/mcp'
 mode=sys.argv[1]
-def call(key=None,origin=None):
+def call(key=None,origin=None,host=None):
     h={'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
     if key:h['Authorization']='Bearer '+key
     if origin:h['Origin']=origin
+    if host:h['Host']=host
     body=json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'hub-maintenance','version':'1'}}}).encode()
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(base,body,h),timeout=10) as r:
@@ -77,6 +80,11 @@ else:
     assert call(key,'http://example.invalid')[0]==403
     status,data=call(key)
     assert status==200 and 'result' in json.loads(data) and 'serverInfo' in json.loads(data)['result']
+    from hub_mcp.transport import mcp_hosts
+    for host in mcp_hosts(os.environ.get('GS_MCP_ALLOWED_HOSTS','')):
+        assert call(host=host)[0]==401 and call(key,'https://evil.invalid',host)[0]==403
+        status,data=call(key,host=host)
+        assert status==200 and 'serverInfo' in json.loads(data)['result']
 print('Embedded MCP '+mode+': verified')
 '''
 
@@ -85,8 +93,12 @@ def probe(d,project,mode):
     d.compose('server',project,'exec','-T','server','python','-c',PROBE,mode,quiet=True)
 
 
-def configure(d,mode,ack):
+def configure(d,mode,ack,hosts=None):
     if not ack:raise d.DeployError('Pause all clients/edits, finish jobs, then use --ack-stop')
+    if hosts is not None:
+        if mode=='off':raise d.DeployError('--mcp-hosts requires read or generate mode')
+        try:hosts=','.join(mcp_hosts(hosts))
+        except HubError as exc:raise d.DeployError(str(exc)) from None
     d.preflight();project=d.project_for('server');cid,obj=update.owned(d,'server',project)
     update.config_matches(d,'server',project,obj)
     _,hub_key=d.config('server',project)
@@ -100,6 +112,8 @@ def configure(d,mode,ack):
         secret=choose_key(d,old,hub_key)
         if secret==hub_key:raise d.DeployError('Use a separate MCP key')
         new={'GS_MCP_ENABLED':'1','GS_MCP_HTTP_KEY':secret,'GS_MCP_ENABLE_GENERATION':'1' if mode=='generate' else '0'}
+        hosts=hosts if hosts is not None else (old or {}).get('GS_MCP_ALLOWED_HOSTS','')
+        if hosts:new['GS_MCP_ALLOWED_HOSTS']=hosts
     else:new=None
     if new==old:
         probe(d,project,mode);return

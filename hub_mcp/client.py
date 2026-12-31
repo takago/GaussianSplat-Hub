@@ -17,7 +17,7 @@ COLLECTIONS=('scenes','objects')
 IMAGE_MODELS=('idol','unisharp','mock','mock-scene')
 TEXT_MODELS=('gaussianart-static','gaussianart-animated','gaussianart-circle-static','gaussianart-circle-animated')
 
-class HubError(ValueError):pass
+from .transport import HubError, mcp_authority, mcp_hosts, mcp_host_allowed, mcp_sdk_hosts, mcp_url
 
 
 def key(value):
@@ -76,6 +76,7 @@ class Settings:
     allow_http:bool=False
     enable_generation:bool=False
     http_key:str=''
+    allowed_hosts:tuple[str,...]=()
 
     @classmethod
     def env(cls):

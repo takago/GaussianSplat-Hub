@@ -4,9 +4,6 @@
 https://michael.example.edu:27751 {
     tls /etc/ssl/certs/michael-fullchain.pem /etc/ssl/private/michael.key
 
-    # Embedded HTTP MCP is deliberately localhost-only (use SSH tunnel).
-    @private_mcp path /mcp /mcp/*
-    respond @private_mcp 403
-
+    # MCP shares this HTTPS endpoint after explicit --mcp-hosts configuration.
     reverse_proxy 127.0.0.1:27750
 }

@@ -6,7 +6,7 @@ from functools import partial
 import anyio
 from typing import Literal
 
-from .client import HubClient, HubError, Settings, key
+from .client import HubClient, HubError, Settings, key, mcp_host_allowed, mcp_sdk_hosts
 
 Kind=Literal['scenes','objects']
 ImageModel=Literal['idol','unisharp','mock','mock-scene']
@@ -110,13 +110,14 @@ class PrivateHTTP:
     """Private fixed-token authentication on every HTTP request, before SDK routing.
 
     Not OAuth/public hosting. No browser CORS or unauthenticated alternate route.
-    The SDK independently enforces its localhost Host allowlist.
+    The SDK independently enforces the same configured Host allowlist.
     """
     def __init__(self,app,settings):
         self.app=app
         secret=key(settings.http_key)
         if hmac.compare_digest(secret,settings.hub_key):raise HubError('Use a separate MCP HTTP key, not the Hub key.')
         self.expected=('Bearer '+secret).encode('ascii')
+        self.allowed_hosts=settings.allowed_hosts
 
     async def __call__(self,scope,receive,send):
         if scope['type']!='http':
@@ -127,9 +128,8 @@ class PrivateHTTP:
         origins=[v for k,v in headers if k.lower()==b'origin']
         hosts=[v for k,v in headers if k.lower()==b'host']
         # Reject browser requests, ambiguous hosts, and rebinding before credentials.
-        import re
-        if origins or len(hosts)!=1 or not re.fullmatch(rb'(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?',hosts[0],re.I):
-            await JSONResponse({'error':'Private localhost MCP only'},status_code=403)(scope,receive,send);return
+        if origins or len(hosts)!=1 or not mcp_host_allowed(hosts[0].decode('ascii',errors='replace'),self.allowed_hosts):
+            await JSONResponse({'error':'MCP Host or Origin not permitted'},status_code=403,headers={'Cache-Control':'no-store'})(scope,receive,send);return
         if len(auth)!=1 or not hmac.compare_digest(auth[0],self.expected):
             await JSONResponse({'error':'MCP authentication required'},status_code=401,headers={'WWW-Authenticate':'Bearer','Cache-Control':'no-store'})(scope,receive,send);return
         # Avoid logging secrets or caching any tool result at intermediaries.
@@ -142,7 +142,11 @@ class PrivateHTTP:
 
 def build_sdk_app(settings,transport=None):
     server=build_server(settings,transport)
-    return server.streamable_http_app(stateless_http=True,json_response=True,max_request_body_size=4*1024**2)
+    from mcp.server.transport_security import TransportSecuritySettings
+    security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
+        allowed_hosts=mcp_sdk_hosts(settings.allowed_hosts),allowed_origins=[])
+    return server.streamable_http_app(stateless_http=True,json_response=True,
+        max_request_body_size=4*1024**2,transport_security=security)
 
 def main():
     parser=argparse.ArgumentParser(description='Private GaussianSplat-Hub MCP adapter')

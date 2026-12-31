@@ -111,8 +111,8 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Release tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.7.3^{commit}') == "$base" ]] || fail 'Unexpected v0.7.3 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.7.3'
+[[ $(git rev-parse 'v0.7.4^{commit}') == "$base" ]] || fail 'Unexpected v0.7.4 tag'
+git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.7.4'
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

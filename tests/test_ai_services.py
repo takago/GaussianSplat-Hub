@@ -6,7 +6,7 @@ import pytest,httpx
 from fastapi.testclient import TestClient
 from server.main import create_app
 from server.config import Config
-from server.ai_services import AIClient, AIError
+from server.ai_services import AIClient, AIError, IDOL_REFINEMENT
 from server.ai_schema import upgrade, normalized_db_hash
 from test_server import KEY, AUTH, spz_data, verify
 from test_jobs import new_service, png, job, wait_for, live_process, cancel, GEN
@@ -57,6 +57,62 @@ def test_image_stage_durable_no_dispatch_until_ready(core,monkeypatch):
     assert (cfg.root/'jobs'/jid/'input.image').read_bytes()==png();assert c.get('/v1/jobs/'+jid+'/input-image',headers=AUTH).content==png()
     assert c.get('/v1/jobs/'+jid+'/input-image').status_code==401;assert job(c,jid)['source']['image_ready']
     assert assign(c,'object_image',None).status_code==200;assert c.delete('/v1/ai-services/'+ai,headers=AUTH).status_code==409
+
+@pytest.mark.parametrize('prompt', [
+    'デフォルメされた猫耳キャラクター', '長身のアニメキャラクター',
+    '女性の胸像', 'リアルな全身の立ち姿', '木製の椅子',
+])
+def test_idol_refinement_contract_preserves_user_input(prompt):
+    # This tests instructions and transport, not a real model's compliance.
+    calls=[]
+    row={'base_url':'https://example.test/v1','allow_http':False,'timeout_seconds':5,
+         'api_key':SECRET,'model':'x','reasoning_effort':'low'}
+    def handler(req):
+        body=json.loads(req.content);calls.append(body)
+        return httpx.Response(200,json={'choices':[{'message':{'content':'Refined object prompt'}}]})
+    with AIClient(row,httpx.MockTransport(handler)) as client:
+        assert client.refine(prompt,False)=='Refined object prompt'
+    assert len(calls)==1 and calls[0]['reasoning_effort']=='low'
+    assert calls[0]['messages']==[{'role':'system','content':IDOL_REFINEMENT}, {'role':'user','content':prompt}]
+    for term in ('1024x1024','2-3-head-tall','compact seated','upper-chest bust',
+                 'PVC figure','Explicit user choices','three-quarter view','no unintended cropping'):
+        assert term in IDOL_REFINEMENT
+
+
+def test_panorama_refinement_contract_unchanged():
+    calls=[]
+    row={'base_url':'https://example.test/v1','allow_http':False,'timeout_seconds':5,'api_key':SECRET,'model':'x'}
+    def handler(req):
+        calls.append(json.loads(req.content))
+        return httpx.Response(200,json={'choices':[{'message':{'content':'Refined panorama'}}]})
+    with AIClient(row,httpx.MockTransport(handler)) as client:
+        assert client.refine('海辺の風景',True)=='Refined panorama'
+    assert calls[0]['messages']==[
+        {'role':'system','content':'Rewrite the user description into one concise image generation prompt. Preserve the subject and style. Specify a seamless 360x180 degree equirectangular panorama, including zenith and nadir. Return only the prompt, no commentary.'},
+        {'role':'user','content':'海辺の風景'}]
+
+
+def test_object_refinement_pipeline_persists_prompt_and_uses_it_once(core,monkeypatch):
+    cfg,app,c=core;sid=new_service(c).json()['id']
+    assert assign(c,'object_image',register(c).json()['id']).status_code==200
+    assert assign(c,'hub_llm',register(c,'llm').json()['id']).status_code==200
+    source='全身の座ったアニメキャラクター'
+    response=c.post('/v1/jobs',headers=AUTH,data={'name':'Refined figure','service_id':sid,'source_prompt':source,'refine_prompt':'true'})
+    assert response.status_code==202,response.text
+    jid=response.json()['id'];calls=[];refined='A single compact seated anime PVC figure.'
+    def handler(req):
+        calls.append(req.url.path);body=json.loads(req.content)
+        if req.url.path=='/v1/chat/completions':
+            assert body['messages']==[{'role':'system','content':IDOL_REFINEMENT},{'role':'user','content':source}]
+            return httpx.Response(200,json={'choices':[{'message':{'content':refined}}]})
+        assert req.url.path=='/v1/images/generations' and body['prompt']==refined
+        return img_response()
+    mock_client(monkeypatch,handler)
+    app.state.prepare_image_once();app.state.prepare_image_once()
+    assert calls==['/v1/chat/completions','/v1/images/generations']
+    j=job(c,jid);assert j['source']['prompt']==source and j['source']['image_prompt']==refined
+    assert j['source']['image_ready'] and (cfg.root/'jobs'/jid/'input.image').read_bytes()==png()
+
 
 def test_cancel_during_external_request_never_resurrects_job(core,monkeypatch):
     cfg,app,c=core;sid=new_service(c).json()['id'];assign(c,'object_image',register(c).json()['id']);jid=submit(c,sid).json()['id']

@@ -135,7 +135,7 @@ def tree():
 
 
 def version():
-    expected = '0.7.5'
+    expected = '0.7.6'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())

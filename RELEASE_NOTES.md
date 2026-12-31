@@ -1,3 +1,13 @@
+# GaussianSplat-Hub v0.7.6
+
+Based on published v0.7.5.
+
+- Opt-in Idol-oriented LLM prompt refinement for text-to-object: use square 1024×1024 input efficiently; prefer full-body chibi/mascot, compact seated taller characters or finished face-focused busts when appropriate. Respect explicit user pose, framing, style and material. Preserve object-specific viewpoints and shape.
+- Shared across REST, WebUI and MCP. No change to opt-out defaults, image upload, panorama prompts, GaussianArt, API, database, signing, credentials, or generator containers. The image provider remains configurable; Krea 2/Idol quality must be evaluated separately.
+- Tests verify prompt transport, unchanged panorama contract and original/refined prompt persistence through the existing job pipeline. See [AI services](docs/AI-SERVICES.md) and [release verification](docs/RELEASE-CHECK.md).
+
+---
+
 # GaussianSplat-Hub v0.7.5
 
 Based on published v0.7.4.

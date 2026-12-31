@@ -6,4 +6,4 @@ authors:
   - name: "Takago Laboratory, Kanazawa Institute of Technology"
 repository-code: https://github.com/takago/GaussianSplat-Hub
 license: MIT
-version: 0.7.5
+version: 0.7.6

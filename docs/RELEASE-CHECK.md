@@ -1,6 +1,6 @@
-# v0.7.5 regular release verification
+# v0.7.6 regular release verification
 
-Regular release v0.7.5 based on published v0.7.4. Do not publish before preparation and acceptance. Preserve the running effective Compose configuration for image-only updates; apply the optional CA overlay and proxy topology changes only after the image update. Use a reviewed Git checkout, not the live volume, for development tests.
+Regular release v0.7.6 based on published v0.7.5. Do not publish before preparation and acceptance. Preserve the running effective Compose configuration for image-only updates; apply the optional CA overlay and proxy topology changes only after the image update. Use a reviewed Git checkout, not the live volume, for development tests.
 
 ## Local checks (artemis or another development host)
 
@@ -34,7 +34,7 @@ The `--synthetic` option uses an offline DOM test and canvas video stream withou
 ## Deployment acceptance (michael or isolated equivalent)
 
 - Finish all client jobs and remote cleanup, pause writes and direct generator clients, verify backup. Confirm scope and image IDs with `manage.sh version`.
-- Update the Hub only from a reviewed candidate local tag (e.g. a previously reviewed v0.7.5 test image; verify the final candidate too) if testing the new image before publication. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
+- Update the Hub only from a reviewed candidate local tag (e.g. a previously reviewed v0.7.6 test image; verify the final candidate too) if testing the new image before publication. Confirm WebUI `/`, Viewer `/viewer/`, `/openapi.json`, authenticated REST and embedded MCP (including auth denial). Recreate via managed commands and recheck WebUI; the temporary chmod must no longer be needed. Confirm generator containers, ports, volume and signing key unchanged.
 - Verify existing SPZ/GLB delivery and actual browser rendering. With generation explicitly enabled, use MCP Tester to create a GaussianArt circle, LLM free art if configured, an Idol Object and a UniSHARP Scene; check job completion and catalogue results. Test read/off/generate mode and denial as appropriate. Check no old MCP container is running. Do not publish credentials.
 - Test backup restore to an isolated volume and verify contents/signature. Review failure recovery on a disposable installation: a deliberately bad candidate should not commit; recovery must not overwrite production data. Generator-image updates require their own deployment-specific acceptance and are not needed just to upgrade the Hub. Record hardware/versions, results and any remaining limitations.
 
@@ -58,3 +58,10 @@ bash publish.sh publish --acceptance-verified
 ```
 
 This creates an ordinary GitHub release, not a prerelease. It verifies the prepared commit, original repository identity, published baseline and fast-forward history. It never force-pushes or overwrites an existing tag/release.
+
+
+## v0.7.6 Idol prompt refinement acceptance
+
+- In a trusted test Hub, assign Hub LLM and a square image provider. With refinement enabled test chibi full body, normally proportioned seated character, bust, explicit full-body standing and realistic style, furniture and food. Inspect original/refined prompts and the actual Krea 2 input. Compare refined vs unrefined with the same Idol seed, Gaussian count, background/margin and client rendering budget; record face and silhouette quality rather than assuming improvement.
+- Confirm disabled refinement passes the original text unchanged, image upload bypasses refinement, panorama prompts retain 360×180/zenith/nadir, and MCP `generate_object_from_text` with `refine_prompt=true` uses the same path. Check failures are reported without unintended retry or credential leakage.
+- Update only the Hub image with the managed workflow. Retain v0.7.5 acceptance regressions, existing service assignments, Compose settings, data, API key, signing policy and MCP mode. No new schema or generator-image upgrade.

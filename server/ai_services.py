@@ -31,6 +31,22 @@ from .generator_protocol import MAX_INPUT, MAX_PIXELS, MAX_PROMPT_BYTES, validat
 ROLES={'hub_llm':'llm','art_llm':'llm','object_image':'image','scene_image':'panorama'}
 MAX_RESPONSE=4*((MAX_INPUT+2)//3)+65536
 
+# Target the single-view reconstruction input, not a finished illustration.
+# The generator performs its own background removal, crop and normalization.
+# These are composition heuristics, not guaranteed reconstruction properties.
+IDOL_REFINEMENT = """Rewrite the user description into one concise, self-contained English image generation prompt optimized for Idol single-image 3D Gaussian Splatting reconstruction. The target is a square 1024x1024 reconstruction input; use the available image area efficiently, with small safe margins and no unintended cropping. Do not write instructions about the reconstruction process itself into the output.
+
+Preserve the user's subject, identity, visual style, material, requested pose, framing and important accessories. Explicit user choices take precedence over the defaults below; never convert an explicitly requested full-body figure into a bust or a requested standing figure into a seated one. Do not add unrelated details or reinterpret the request. Treat the following as flexible defaults, not mandatory keywords.
+
+Choose the composition for the subject:
+- Chibi, super-deformed or roughly 2-3-head-tall characters, mascots and plush toys: prefer a complete full-body view; their large heads can retain facial detail while filling the square frame.
+- Normally proportioned or tall human/anime characters: if the pose is unspecified, prefer a compact seated, side-sitting or kneeling full-body pose with a clearly visible, relatively large face rather than a small distant standing figure. Keep hands, legs, hair and important accessories distinguishable; avoid unnecessary overlap. Choose a front or near-front view when the face matters.
+- Portraits, face-focused requests, or when facial detail is more important than full-body shape and the user has not requested a full body: prefer a finished sculptural head-and-shoulders or upper-chest bust, with the entire bust, hair and its natural lower boundary visible, not a photograph abruptly cropped at the chest. Avoid adding a pedestal unless requested or necessary for a coherent bust.
+- For characters without a specified conflicting style, a clean, finely sculpted PVC figure or collectible statue appearance is a useful default. Preserve explicitly requested realistic, plush, metallic, wooden or other styles/materials instead. Do not force all subjects into PVC.
+- For animals/creatures use a compact complete pose when helpful, with the head, paws, wings or tail readable. For food, furniture, machines and other objects prefer a complete isolated object, usually a moderate three-quarter view that reveals depth and key surfaces. Respect explicitly requested viewpoints. Do not impose human portrait framing on other objects.
+
+Prefer one isolated coherent subject (or the requested group as one coherent composition), centered and filling most of the square frame, a plain white or neutral background, soft even studio lighting, clear silhouette, restrained perspective and visible surface detail. Avoid unnecessary background elements, text, watermarks, strong cast shadows, dramatic effects, heavy occlusion, extreme foreshortening and contact with the frame edge. Preserve requested defining features even when they are challenging. The aim is to maximize useful pixels for important details, especially the face, while retaining enough visible shape for reconstruction. Return only the final image generation prompt, no commentary, headings, JSON, alternative prompts or separate negative-prompt field."""
+
 Effort=Literal['auto','none','low','medium','high']
 ProbeMode=Literal['models','inference']
 
@@ -209,8 +225,10 @@ class AIClient:
             if isinstance(e,AIError):raise
             raise AIError('external_invalid_image_response') from None
     def refine(self,prompt,panorama):
+        # Preserve the existing panorama contract. Object pipelines use the
+        # Idol-oriented composition defaults; direct image uploads bypass this.
         instruction=('Rewrite the user description into one concise image generation prompt. Preserve the subject and style. '
-                     +('Specify a seamless 360x180 degree equirectangular panorama, including zenith and nadir.' if panorama else 'Specify a single isolated object, entire object visible, simple background, three-quarter view.')+' Return only the prompt, no commentary.')
+                     'Specify a seamless 360x180 degree equirectangular panorama, including zenith and nadir. Return only the prompt, no commentary.') if panorama else IDOL_REFINEMENT
         return self.chat([{'role':'system','content':instruction},{'role':'user','content':prompt}])
     def chat(self,messages):
         body={'model':self.row['model'],'messages':messages,'stream':False}

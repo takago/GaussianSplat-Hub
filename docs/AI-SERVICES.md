@@ -96,6 +96,20 @@ MCP adds `pipeline_capabilities` (assigned capabilities only), `generate_object_
 
 Replace placeholders with actual values. MCP uses the Hub administrator `GS_API_KEY` (use hidden input; only trusted clients); the SSH tunnel must point to the Hub HTTP port. Real inference and GPU quality are separate from mock pipeline tests.
 
+## Idol-oriented prompt refinement (v0.7.6)
+
+When `refine_prompt=true` is requested, the assigned Hub LLM rewrites text-to-object prompts for a single-image Idol reconstruction input. This is a composition heuristic rather than a guaranteed improvement. The target is the square 1024×1024 input used by Idol; configure the object-image provider for a square output (1024×1024 where supported). The existing image preprocessing, background removal, margin and Gaussian count settings are unchanged.
+
+- Explicit style, pose, framing and subject details take precedence over defaults.
+- Chibi/2–3-head-tall characters, mascots and plush toys: complete full-body view.
+- Taller characters: compact seated or kneeling full body if no pose is specified; face-focused requests may use a finished head-and-shoulders/upper-chest bust unless a full body was requested. Prefer front or near-front viewpoints for faces.
+- Character style: clean PVC/collectible figure if appropriate and not contradicted by the request; preserve realistic or other specified styles and materials.
+- Nonhuman objects: visible complete shape and suitable viewpoint; often a three-quarter view. No unrelated props or background. Use the square image efficiently with a clear silhouette and small safe margins.
+
+The LLM returns only the refined image prompt, which is sent to the configured image provider (e.g. Krea 2) and stored in `source.image_prompt`. The original prompt remains in `source.prompt`. The WebUI exposes both prompts and the generated input image. Compare both versions with the same Idol parameters and rendered Gaussian budget when evaluating results; no real Krea/Idol quality claim is made by the automated tests.
+
+Enable the existing Hub LLM checkbox in WebUI or send `refine_prompt=true` via REST or `generate_object_from_text` via MCP. Refinement remains opt-in, including for clients that explicitly send `false`; existing image uploads, panorama refinement, GaussianArt and the image-only playground are unchanged. Client applications must explicitly request refinement to use the new behavior. There is no additional provider call, schema migration, new setting or credential.
+
 ## Update and rollback
 
 Use a reviewed v0.7.1 management checkout (not the old manager) in the existing deployment directory. Fetch the published tag and switch to it only after checking for pending Git operations and local changes; see [maintenance](MAINTENANCE.md#update-one-managed-service--個別更新). Pause writes and direct generator clients, finish active jobs and cleanup, and keep a verified off-host backup before the image update. The AI tables, nullable job columns, LLM effort (default auto) and TLS verification (default enabled) are additive. Maintenance compares a normalized copy of the known schema and complete logical database, plus unchanged non-database files for rollback. Changes in AI registrations, jobs or content block automatic rollback; no live database is overwritten. Keep a new backup after successful migration. Compose definitions and data volume names are unchanged. Do not assume rollback after newly admitted jobs/configuration is safe.

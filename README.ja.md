@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.8
+# GaussianSplat-Hub v0.7.9-dev1
 
-v0.7.8の変更：新規コンテンツは既定で未署名（`GS_SIGNING=0`）とし，信頼済みHTTPSとSHA-256検証を利用します．mock生成は自動テスト専用とし，通常起動・生成CLIから有効化できません．既存の鍵・作品データは削除しません．
+開発版v0.7.9-dev1：コンテンツ署名機能・公開鍵API・署名設定を廃止します．信頼済みHTTPS，APIキー認証，SHA-256・サイズ検証を利用します．旧署名付きカタログはv0.7.8でバックアップと署名解除を済ませてから移行します．旧イメージへの復旧用にDBの旧nullable列は暫定維持します．管理ツールとクライアントの移行検証が完了するまでは本番導入しないでください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -22,14 +22,14 @@ v0.7.8の変更：新規コンテンツは既定で未署名（`GS_SIGNING=0`）
 | AIに検索・生成を指示させる | 内蔵MCP（任意で有効化） |
 | サーバの更新やバックアップを行う | `manage.sh` |
 
-SPZとGaussian GLB（対応するアニメーションを含む）を扱います．PLY / SPLATも公式SPZエンコーダで変換できます．配信にはSHA-256とオプションのES256署名を使用します．Hub自体はCPUで動作します．生成用GPUは必要に応じて別ホストに設置できます．
+SPZとGaussian GLB（対応するアニメーションを含む）を扱います．PLY / SPLATも公式SPZエンコーダで変換できます．配信には信頼済みHTTPSとSHA-256・サイズ検証を使用します．Hub自体はCPUで動作します．生成用GPUは必要に応じて別ホストに設置できます．
 
 ```mermaid
 flowchart TD
     A[Webブラウザ] --> H[GaussianSplat-Hub]
     B[XR・外部アプリ / REST] --> H
     C[AI / MCP] --> H
-    H --> D[(作品・ジョブ・署名鍵)]
+    H --> D[(作品・ジョブ)]
     H --> I[Idol / GPU]
     H --> U[UniSHARP / GPU]
     H --> G[GaussianArt / CPU]
@@ -42,7 +42,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.8 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.9-dev1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -57,7 +57,7 @@ bash manage.sh status
 
 サーバが別ホストならSSHトンネルを利用できます．例えば `ssh -N -L 8000:127.0.0.1:8000 USER@HOST` をクライアント側で実行し，同じURLを開きます．既定の公開先はlocalhostです．ネットワーク公開にはアクセス制限と信頼できるHTTPSを使用してください．
 
-LAN・VPN運用でも信頼できるHTTPSを推奨します．Caddy（推奨）やNginxでTLS終端を行い，HubはループバックのHTTPで動作させます．TLS秘密鍵はHubに渡しません．外部サービス接続用のCAバンドルのみ任意のComposeオーバーレイで読み取り専用マウントできます．新規環境は `GS_SIGNING=0`（新規作品は未署名）です．既存環境では `.env` を明示的に `GS_SIGNING=0` に設定し，実行中のジョブが完了してからHubを再作成してください．詳細は[TLS設定と移行手順](docs/TLS.md)をご覧ください．
+LAN・VPN運用でも信頼できるHTTPSを推奨します．Caddy（推奨）やNginxでTLS終端を行い，HubはループバックのHTTPで動作させます．TLS秘密鍵はHubに渡しません．外部サービス接続用のCAバンドルのみ任意のComposeオーバーレイで読み取り専用マウントできます．コンテンツ署名は廃止しました．詳細は[TLS設定と移行手順](docs/TLS.md)をご覧ください．
 
 ## 2．作品を生成する（任意）
 
@@ -148,7 +148,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.8` |
+| 更新計画 | `bash manage.sh update server --target v0.7.9-dev1` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

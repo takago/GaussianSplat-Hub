@@ -62,7 +62,6 @@ class Example:
         return self.json('/v1/jobs',body,ctype)
     def download(self,kind,id,dest):
         # This example verifies bytes against the retrieved manifest, not JWS trust.
-        # For signature verification use independently trusted key and tools/verify-download.py.
         path=resource(kind,id);envelope=self.json(path);m=envelope['manifest']
         if m['id']!=str(uuid.UUID(id)) or m['kind']!=kind[:-1]:raise ValueError('Manifest identity mismatch')
         desc=m['files']['content'];n=desc['bytes'];digest=desc['sha256']
@@ -79,7 +78,7 @@ class Example:
                         sha.update(chunk);f.write(chunk)
             if count!=n or sha.hexdigest()!=digest:raise ValueError('Asset SHA-256/length mismatch')
             os.link(tmp,dest)  # atomic no-overwrite promotion, same filesystem
-            return {'path':str(dest),'bytes':count,'sha256':digest,'signature_verified':False}
+            return {'path':str(dest),'bytes':count,'sha256':digest}
         finally:
             if tmp is not None:tmp.unlink(missing_ok=True)
 

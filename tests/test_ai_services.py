@@ -225,7 +225,7 @@ def test_real_http_pipeline(tmp_path,model,role,kind,size,refine):
         j=wait_for(finished,timeout=20);assert j['source']['image_ready'];assert j['result']['kind']==('scene' if role=='scene_image' else 'object')
         assert calls[-1][0]=='/v1/images/generations' and calls[-1][1]['prompt']==('Refined test prompt' if refine else 'ラーメン')
         if refine:assert calls[0][0]=='/v1/chat/completions'
-        kind=j['result']['kind']+'s';e=c.get('/v1/'+kind+'/'+jid,headers=AUTH).json();verify(e,c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem'])
+        kind=j['result']['kind']+'s';e=c.get('/v1/'+kind+'/'+jid,headers=AUTH).json();verify(e)
         assert c.get('/v1/'+kind+'/'+jid+'/content',headers=AUTH).content==fixture.read_bytes();assert c.get('/v1/jobs/'+jid+'/input-image',headers=AUTH).content==png(size)
         wait_for(lambda:g.get('/v1/jobs/'+jid,headers=GEN).status_code==404)
 

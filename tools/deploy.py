@@ -392,7 +392,7 @@ def setup_env(name, bind, args):
     prefix=PREFIXES[name]
     content=config_line(KEYS[name],secrets.token_hex(32))+config_line(prefix+'_BIND',bind)+f'{prefix}_PORT={PORTS[name]}\n'
     if name=='server':
-        content+='GS_SIGNING=0\nGS_PUBLIC_READ=0\n'
+        content+='GS_PUBLIC_READ=0\n'
     if name=='unisharp':
         path=checkpoint(args.checkpoint)
         content+='ACCEPT_UNISHARP_NC=1\n'+config_line('GS_UNISHARP_CHECKPOINT',path)

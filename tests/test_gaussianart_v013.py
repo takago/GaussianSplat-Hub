@@ -46,7 +46,7 @@ def test_circle_signed_roundtrip(tmp_path,monkeypatch,model,llm):
     assert job(c,id)['status']=='completed',job(c,id)
     form=remote.forms[0];assert form['quality']=='high' and form['seed']=='42' and form['repeat']=='3' and form['center_text']=='鷹合研究室'
     assert ('prompt' in form)==llm;assert not (tmp_path/'jobs'/id/'input.image').exists()
-    detail=c.get('/v1/objects/'+id,headers=AUTH);key=c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem'];m=verify(detail.json(),key)
+    detail=c.get('/v1/objects/'+id,headers=AUTH);m=verify(detail.json())
     assert m['animated']==(m['format']=='glb') and m['files']['content']['sha256']==hashlib.sha256(remote.body).hexdigest()
     assert TEXT not in detail.text and TOKEN not in detail.text
     app.state.dispatch_once();assert remote.deleted

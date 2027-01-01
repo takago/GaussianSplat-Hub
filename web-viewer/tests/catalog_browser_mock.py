@@ -36,7 +36,7 @@ def main():
         (dist / 'main.js').write_text("""parent.postMessage({type:'gs-viewer-ready'},location.origin);window.addEventListener('message',e=>{if(e.source===parent&&e.origin===location.origin&&e.data.type==='gs-viewer-model'){document.querySelector('#received').textContent=JSON.stringify({bytes:e.data.content.byteLength,keys:Object.keys(e.data),trust:e.data.trust});}});""")
         app = FastAPI(); install_web_viewer(app, dist)
         manifest = {'schema':'gaussiansplat.manifest.v1','id':ID,'kind':'object','name':'test','format':'glb','files':{'content':{'bytes':len(DATA),'sha256':hashlib.sha256(DATA).hexdigest()}}}
-        entry = {'manifest':manifest,'signature':None}; bad = False
+        entry = {'manifest':manifest}; bad = False
         @app.get('/')
         def home():
             script = f"const entry={json.dumps(entry)}; const key={json.dumps(KEY)}; document.querySelector('button').onclick=async()=>{{const v=await import('/viewer/catalog.js');await v.openCatalogViewer(entry,(p,o)=>fetch(p,{{...o,headers:{{Authorization:'Bearer '+key}},cache:'no-store',redirect:'error'}}));}};"

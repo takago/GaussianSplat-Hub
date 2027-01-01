@@ -82,7 +82,7 @@ def test_text_roundtrip(tmp_path,monkeypatch,model,quality,seed):
     app.state.dispatch_once();j=job(c,id);assert j['status']=='completed',j
     typ,data=remote.posts[0];assert typ=='application/x-www-form-urlencoded';form=parse_qs(data.decode());assert form['quality']==[quality]
     assert form.get('seed')==([seed] if seed else None)
-    result=c.get('/v1/objects/'+id,headers=AUTH);m=verify(result.json(),c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem'])
+    result=c.get('/v1/objects/'+id,headers=AUTH);m=verify(result.json())
     assert j['result']['format']==fmt==m['format'];assert m['animated']==(fmt=='glb');assert m['gaussian_count']==count
     assert m['files']['content']['filename']=='model.'+fmt and m['files']['content']['sha256']==hashlib.sha256(body).hexdigest()
     assert PROMPT not in result.text and c.get('/v1/objects/'+id+'/content',headers=AUTH).content==body

@@ -1,18 +1,10 @@
-# TLS and optional content signing / TLS・コンテンツ署名
+# TLS / TLS設定
 
-The Hub does not issue, renew, or install certificates. Use the host/organization's existing PKI. TLS and ES256 content signatures are independent. TLS protects the live connection and API keys; an independently trusted signature can also authenticate content offline. SHA-256 alone authenticates neither the server nor the manifest.
+The Hub does not issue, renew, or install certificates. Use the host/organization's existing PKI. TLS authenticates the live connection; SHA-256 checks asset integrity but alone does not authenticate the sender.
 
-## Signing / 署名
+## v0.7.9-dev1 migration note
 
-| `GS_SIGNING` | Behaviour |
-| --- | --- |
-| `auto` (explicit opt-in only) | Unsigned on an empty/keyless catalogue; preserve signing when a legacy signing key or signed record exists. A missing key for signed records is an error. |
-| `0` (default) | New content unsigned; do not generate a key. Retain existing key and signed records; their public key remains available for verification. Signed record edits still require signing to be enabled. |
-| `1` | Enable ES256 using the existing `/data/signing-key.pem`, creating a separate P-256 key only when enabled and there are no old signed records. |
-
-`GET /v1/info.signing` indicates whether new content is signed. `kid` is nullable and may remain present for historical signed records when signing is off. `/v1/signing-key` returns 404 only when no public key is available. Unsigned envelopes contain `signature: null`. No change to the REST paths, asset hashes, size/format checks or access key. Signing failures are errors; never publish an unsigned substitute. Keep the old signing key and backup; do not reuse the TLS key or delete old signed records to switch modes.
-
-既存の `.env` の `GS_SIGNING=1` は維持されます．新規環境では `0` が既定で，署名鍵なしに起動できます．明示的な `0` は今後の登録・生成のみ未署名にします．過去の署名を削除しません．過去の署名付き作品を編集する際は署名を有効にしてください．既存の署名鍵を削除しないでください．
+Content signing is removed. Existing v0.7.8 catalogues must contain no non-null `jws` values before startup. Back up with the old manager and clear signatures explicitly under v0.7.8 before upgrading. The nullable legacy column and old backup verification remain temporarily for image rollback; no new keys are generated. `GS_SIGNING` is no longer a runtime setting. Older clients that require a signature or public key must be updated before deployment. Do not disable TLS validation as a substitute.
 
 ## 1. External TLS termination (Caddy recommended) / TLS終端
 
@@ -45,7 +37,7 @@ curl --fail --show-error https://michael.example.edu:27751/health
 
 On certificate renewal, reload Caddy through the host service procedure (force reload if unchanged config is skipped), not the Hub. Check the actual served certificate and that the clients trust the laboratory CA. See [Caddy TLS](https://caddyserver.com/docs/caddyfile/directives/tls), [reverse_proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), and [running Caddy](https://caddyserver.com/docs/running). The example assumes the HTTPS port is free and Caddy is already running; for a new host use the normal installation/start procedure. Caddy may also set up HTTP redirects; use the host's existing global HTTP policy and never send bearer keys to a plaintext URL.
 
-Keep the upstream Host header unchanged and do not enable proxy-header trust in the Hub. Do not cache private responses, strip authentication, or alter the body or signature. Check authenticated `/v1/info`, `/viewer/`, OpenAPI, large uploads and downloads and camera capture. For embedded MCP, enable it explicitly and configure the exact external Host with `bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:27751 --ack-stop` (use generate only if intended). Keep the actual Host unchanged; the Hub guard and SDK validate it, reject all Origin headers, and require the shared Hub bearer key (`GS_API_KEY`). The holder can also call administrative REST endpoints. Do not expose the backend over external plaintext HTTP. Localhost/SSH tunnels remain supported. Remove an old proxy `/mcp` block only after the new Hub is configured.
+Keep the upstream Host header unchanged and do not enable proxy-header trust in the Hub. Do not cache private responses, strip authentication, or alter the body. Check authenticated `/v1/info`, `/viewer/`, OpenAPI, large uploads and downloads and camera capture. For embedded MCP, enable it explicitly and configure the exact external Host with `bash manage.sh config-mcp server --mcp-mode read --mcp-hosts michael.example.edu:27751 --ack-stop` (use generate only if intended). Keep the actual Host unchanged; the Hub guard and SDK validate it, reject all Origin headers, and require the shared Hub bearer key (`GS_API_KEY`). The holder can also call administrative REST endpoints. Do not expose the backend over external plaintext HTTP. Localhost/SSH tunnels remain supported. Remove an old proxy `/mcp` block only after the new Hub is configured.
 
 Existing Nginx users may instead use a server block with `listen 27751 ssl;`, the same server certificate/key and `proxy_pass http://127.0.0.1:27750;`; preserve the original Host including any port (e.g. `proxy_set_header Host $http_host;`), configure body/timeout limits for uploads, disable inappropriate caching/buffering, validate and reload with the normal procedure. No Hub changes are needed for either proxy.
 
@@ -78,11 +70,8 @@ External AI and Generator registration/discovery now support `verify_tls` (defau
 ## 4. Clients / クライアント
 
 - Default TLS verification ON; use a trusted CA and certificate hostname (IP only when the certificate has the matching IP SAN).
-- GS-DotNet v0.2.6 core/StereoKit supports `Optional`, `Required`, `Disabled`. Optional accepts truly unsigned manifests but rejects any present invalid/untrusted signature. Keep the independently trusted public key when historical signed content exists. Verify actual Quest/Android trust-store behaviour on-device; installation of a user CA does not universally establish app trust.
-- GS-DotNet v0.2.6 Unity requires `Required` plus a pinned public key and rejects unsigned display. Keep `GS_SIGNING=1` for that client until a compatible Unity release removes those hard requirements. A Hub-only upgrade with existing signing enabled does not require a DotNet upgrade. A future Unity client must preserve all identity, signature (when applicable), length, SHA-256 and SPZ/GLB structure checks; never reinterpret a bad signature as absent.
-- When TLS verification and signature verification are both disabled (or no signature exists), no sender authentication is established. A SHA-256 match alone is insufficient. On remote HTTP browser origins Web Crypto may be unavailable; use trusted HTTPS or forwarded localhost for verified viewing and camera capture. The raw download endpoint is not a client-side verification tool; use a verifier for saved bytes.
-- Existing signed content can be replayed; signatures do not establish freshness. Offline verification: `tools/verify-download.py ... --allow-unsigned` explicitly accepts only absent signatures. A present signature still needs a trusted public key.
+- When TLS verification is disabled, no sender authentication is established. SHA-256 alone is insufficient. Use trusted HTTPS or forwarded localhost for verified viewing.
 
 ## Checks
 
-`python -m pytest -q tests/test_transport.py` covers test-generated CA, external HTTPS proxy topology using a test proxy (not Caddy), rejected unknown CA and hostname mismatch, isolated TLS opt-out, unsigned content and legacy signed catalogue. Test keys exist only in disposable test directories. Run the full release checks and actual Docker/client acceptance before publication.
+`python -m pytest -q tests/test_transport.py` covers test-generated CA, external HTTPS proxy topology, rejected unknown CA and hostname mismatch, isolated TLS opt-out and asset integrity.

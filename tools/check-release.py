@@ -59,7 +59,6 @@ server/generator_protocol.py
 server/http_util.py
 server/jobs.py
 server/main.py
-server/signing.py
 server/web/index.html
 tests/test_idol.py
 tests/test_jobs.py
@@ -135,7 +134,7 @@ def tree():
 
 
 def version():
-    expected = '0.7.8'
+    expected = '0.7.9-dev1'
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from server import __version__
     package = json.loads(Path('web-viewer/package.json').read_text())

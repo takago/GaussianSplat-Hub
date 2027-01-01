@@ -64,9 +64,9 @@ def test_production_mock_disabled_even_with_old_environment(tmp_path,monkeypatch
     monkeypatch.setenv('GS_DATA_DIR',str(tmp_path/'data'))
     monkeypatch.setenv('GS_ENABLE_MOCK','1')
     monkeypatch.delenv('GS_SIGNING',raising=False)
-    assert not Config.env().enable_mock and Config.env().signing is False
+    assert not Config.env().enable_mock
     c=TestClient(create_app())
-    assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
+    assert 'signing' not in c.get('/v1/info',headers=AUTH).json()
     for model in ('mock','mock-scene'):
         assert new_service(c,model=model).status_code==422
     assert c.get('/v1/generators',headers=AUTH).json()=={'enabled':False,'items':[]}
@@ -136,7 +136,7 @@ def test_generator_cancel(fixture,tmp_path):
 def live_process(tmp_path,kind,fixture=None,delay=0):
     tmp_path.mkdir(parents=True,exist_ok=True)
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
-    base=f'http://127.0.0.1:{port}';env={**os.environ,'GS_API_KEY':KEY,'GS_GENERATOR_KEY':TOKEN,'GS_DATA_DIR':str(tmp_path/'data'),'GS_SIGNING':'1','GS_PUBLIC_READ':'0'}
+    base=f'http://127.0.0.1:{port}';env={**os.environ,'GS_API_KEY':KEY,'GS_GENERATOR_KEY':TOKEN,'GS_DATA_DIR':str(tmp_path/'data'),'GS_PUBLIC_READ':'0'}
     if kind in ('core','core-no-mock'):
         code="from dataclasses import replace; from server.config import Config; from server.main import create_app; import uvicorn; uvicorn.run(create_app(replace(Config.env(),enable_mock=__import__('sys').argv[2]=='core')),host='127.0.0.1',port=int(__import__('sys').argv[1]))"
         cmd=[sys.executable,'-c',code,str(port),kind]
@@ -172,7 +172,7 @@ def test_real_http_end_to_end(tmp_path,fixture,model,kind,params):
             assert j['status']!='failed',j
             return j if j['status']=='completed' else None
         done=wait_for(finished);assert done['result']['kind']==kind
-        e=c.get('/v1/'+kind+'s/'+id,headers=AUTH).json();m=verify(e,c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem']);assert m['name']=='[MOCK] Test content';assert m['gaussian_count']==25
+        e=c.get('/v1/'+kind+'s/'+id,headers=AUTH).json();m=verify(e);assert m['name']=='[MOCK] Test content';assert m['gaussian_count']==25
         assert c.get('/v1/'+kind+'s/'+id+'/content',headers=AUTH).content==fixture.read_bytes()
         assert c.get('/v1/'+('scenes' if kind=='object' else 'objects')+'/'+id,headers=AUTH).status_code==404
         wait_for(lambda:g.get('/v1/jobs/'+id,headers=GEN).status_code==404)
@@ -252,7 +252,7 @@ def test_signed_scene_camera(core,monkeypatch,tmp_path):
     camera=tmp_path/'camera.json';reference_camera(camera);data=camera.read_bytes()
     app,c=core;remote=FakeRemote('unisharp',{'content':spz_data(n=25),'camera':data});monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     sid=new_service(c,model='unisharp',accept_noncommercial=True).json()['id'];id=submit(c,sid).json()['id'];app.state.dispatch_once();assert job(c,id)['status']=='completed'
-    m=verify(c.get('/v1/scenes/'+id,headers=AUTH).json(),c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem']);assert m['camera_count']==1 and m['files']['camera']['sha256']==hashlib.sha256(data).hexdigest()
+    m=verify(c.get('/v1/scenes/'+id,headers=AUTH).json());assert m['camera_count']==1 and m['files']['camera']['sha256']==hashlib.sha256(data).hexdigest()
     assert c.get('/v1/scenes/'+id+'/camera',headers=AUTH).content==data
 
 

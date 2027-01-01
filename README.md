@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.8
+# GaussianSplat-Hub v0.7.9-dev1
 
-New in v0.7.8: new content is unsigned by default (`GS_SIGNING=0`); use trusted HTTPS and SHA-256 verification. Mock generators are test-only and cannot be enabled through normal startup or the generator CLI. Existing keys and catalogue data are not deleted.
+Development v0.7.9-dev1: remove content signing, signing-key API and configuration. Delivery uses authenticated HTTPS and SHA-256/length validation. Existing unsigned catalogues remain readable; old signed catalogues must be backed up and explicitly cleared with v0.7.8 first. The legacy nullable database column is temporarily retained for image rollback. Do not deploy to production until maintenance migration and client compatibility are verified.
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -22,14 +22,14 @@ Create 3D assets from images or text, browse them in a web viewer, and use them 
 | Search or generate assets from an AI agent | Optional embedded MCP |
 | Maintain, update and back up the installation | `manage.sh` |
 
-Supports SPZ and compatible Gaussian GLB, including animation. PLY/SPLAT import uses the official SPZ encoder. SHA-256 and optional ES256 signatures support verified delivery. The Hub itself is CPU-only; generators can run on separate machines.
+Supports SPZ and compatible Gaussian GLB, including animation. PLY/SPLAT import uses the official SPZ encoder. SHA-256 and length checks support asset integrity verification over trusted HTTPS. The Hub itself is CPU-only; generators can run on separate machines.
 
 ```mermaid
 flowchart TD
     A[Web browser] --> H[GaussianSplat-Hub]
     B[XR and applications / REST] --> H
     C[AI agent / MCP] --> H
-    H --> D[(Assets, jobs, signing key)]
+    H --> D[(Assets, jobs)]
     H --> I[Idol / GPU]
     H --> U[UniSHARP / GPU]
     H --> G[GaussianArt / CPU]
@@ -42,7 +42,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.8 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.9-dev1 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -57,7 +57,7 @@ The first build includes the Viewer and official SPZ encoder. No GPU is required
 
 Loopback is the default bind. For a remote host, use an SSH tunnel such as `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open the same local URL. Restrict ingress and use trusted HTTPS for network access; do not expose bearer keys over untrusted HTTP.
 
-For LAN/VPN use, prefer verified HTTPS using your existing CA. Caddy (recommended) or Nginx terminates TLS outside the Hub using the host certificate/key. Bind the HTTP backend to loopback. The optional Compose CA overlay mounts only the host trust bundle read-only. New installations use `GS_SIGNING=0` (new content is unsigned). On an existing installation set `GS_SIGNING=0` explicitly in `.env` and recreate the Hub after finishing active jobs. See [TLS setup and migration](docs/TLS.md).
+For LAN/VPN use, prefer verified HTTPS using your existing CA. Caddy (recommended) or Nginx terminates TLS outside the Hub using the host certificate/key. Bind the HTTP backend to loopback. The optional Compose CA overlay mounts only the host trust bundle read-only. Content signing is no longer supported. See [TLS setup and migration](docs/TLS.md).
 
 ## 2. Generate content (optional)
 
@@ -149,7 +149,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.8` |
+| Plan an update | `bash manage.sh update server --target v0.7.9-dev1` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

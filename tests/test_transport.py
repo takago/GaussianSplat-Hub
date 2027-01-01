@@ -89,32 +89,20 @@ def test_outbound_real_tls_and_service_isolation(certificates,monkeypatch):
         with pytest.raises(AIError,match='external_tls_trust_failed'):AIClient(row)
 
 
-def test_default_unsigned_spz_glb_hash_and_legacy_signed(tmp_path,monkeypatch):
+def test_spz_glb_hash_without_signing(tmp_path,monkeypatch):
     monkeypatch.setenv('GS_API_KEY',KEY);monkeypatch.setenv('GS_DATA_DIR',str(tmp_path/'fresh'));monkeypatch.delenv('GS_SIGNING',raising=False)
-    c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
+    c=TestClient(create_app());assert 'signing' not in c.get('/v1/info',headers=AUTH).json()
     assert c.get('/v1/signing-key',headers=AUTH).status_code==404
     for data,filename in [(spz_data(),'a.spz'),(glb_data(),'a.glb')]:
         kind='objects'
         r=c.post('/v1/objects',headers=AUTH,data={'name':filename},files={'model':(filename,data)})
-        assert r.status_code==201,r.text;e=r.json();assert e['signature'] is None
+        assert r.status_code==201,r.text;e=r.json();assert 'signature' not in e
         path='/v1/'+kind+'/'+e['manifest']['id']+'/content'
         assert c.get(path,headers=AUTH).content==data
         assert e['manifest']['files']['content']['sha256']==hashlib.sha256(data).hexdigest()
         assert c.get(path).status_code==401
     assert not (tmp_path/'fresh'/'signing-key.pem').exists()
     assert c.post('/v1/objects',headers=AUTH,data={'name':'bad'},files={'model':('bad.spz',b'bad')}).status_code==422
-    monkeypatch.setenv('GS_DATA_DIR',str(tmp_path/'old'));monkeypatch.setenv('GS_SIGNING','1')
-    c=TestClient(create_app());e=upload(c,spz_data()).json();key=c.get('/v1/signing-key',headers=AUTH).json();verify(e,key['public_key_pem'])
-    monkeypatch.delenv('GS_SIGNING');c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
-    monkeypatch.setenv('GS_SIGNING','auto');c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is True
-    assert c.get('/v1/signing-key',headers=AUTH).json()==key
-    monkeypatch.setenv('GS_SIGNING','0');c=TestClient(create_app());assert not c.get('/v1/info',headers=AUTH).json()['signing']
-    assert c.get('/v1/signing-key',headers=AUTH).json()==key
-    assert c.get('/v1/objects/'+e['manifest']['id'],headers=AUTH).json()==e
-    monkeypatch.setenv('GS_SIGNING','invalid')
-    with pytest.raises(RuntimeError):create_app()
-
-
 def test_generator_tls_edit_and_migration(tmp_path,monkeypatch):
     cfg,app,c,remote,state,sid=setup(tmp_path,monkeypatch)
     path='/v1/services/'+sid+'/settings';s=c.get('/v1/services',headers=AUTH).json()['items'][0]
@@ -131,12 +119,12 @@ def test_generator_tls_edit_and_migration(tmp_path,monkeypatch):
 
 def test_unsigned_generated_spz(tmp_path,monkeypatch):
     from test_jobs import FakeRemote, submit, job
-    app=create_app(Config(tmp_path,KEY,signing=False,enable_mock=True));c=TestClient(app)
+    app=create_app(Config(tmp_path,KEY,enable_mock=True));c=TestClient(app)
     raw=spz_data(n=25);remote=FakeRemote('mock',{'content':raw})
     monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:remote)
     sid=new_service(c).json()['id'];r=submit(c,sid);assert r.status_code==202,r.text
     jid=r.json()['id'];app.state.dispatch_once();assert job(c,jid)['status']=='completed'
-    e=c.get('/v1/objects/'+jid,headers=AUTH).json();assert e['signature'] is None
+    e=c.get('/v1/objects/'+jid,headers=AUTH).json();assert 'signature' not in e
     assert e['manifest']['files']['content']['sha256']==hashlib.sha256(raw).hexdigest()
     assert c.get('/v1/objects/'+jid+'/content',headers=AUTH).content==raw
     assert not (tmp_path/'signing-key.pem').exists()
@@ -148,7 +136,7 @@ def test_external_https_proxy_over_plain_http_backend(certificates,tmp_path,monk
     import http.client,socket,subprocess,sys,time
     ca,cert,key=certificates
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    env={**os.environ,'GS_DATA_DIR':str(tmp_path/'backend'),'GS_API_KEY':KEY,'GS_SIGNING':'0'}
+    env={**os.environ,'GS_DATA_DIR':str(tmp_path/'backend'),'GS_API_KEY':KEY}
     proc=subprocess.Popen([sys.executable,'-m','uvicorn','server.main:create_app','--factory','--host','127.0.0.1','--port',str(port),'--no-proxy-headers'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     proxy=None;worker=None
     try:
@@ -182,11 +170,11 @@ def test_external_https_proxy_over_plain_http_backend(certificates,tmp_path,monk
         with httpx.Client(base_url=f'https://localhost:{proxy.server_port}',verify=trusted_context(),trust_env=False,timeout=5) as c:
             assert c.get('/health').status_code==200
             assert c.get('/v1/info').status_code==401
-            assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
+            assert 'signing' not in c.get('/v1/info',headers=AUTH).json()
             assert c.get('/mcp').status_code==404 # MCP disabled, proxy does not block the route
             data=spz_data();r=c.post('/v1/objects',headers=AUTH,data={'name':'proxy-test'},files={'model':('test.spz',data)})
             assert r.status_code==201,r.text
-            e=r.json();assert e['signature'] is None
+            e=r.json();assert 'signature' not in e
             assert e['manifest']['files']['content']['sha256']==hashlib.sha256(data).hexdigest()
             assert c.get('/v1/objects/'+e['manifest']['id']+'/content',headers=AUTH).content==data
         assert not (tmp_path/'backend'/'signing-key.pem').exists()
@@ -203,23 +191,14 @@ def test_unsigned_generated_glb(tmp_path,monkeypatch):
     from test_gaussianart_v015 import Remote, CIRCLE, register, submit
     from test_jobs import job
     remote=Remote();monkeypatch.setattr('server.jobs.GeneratorClient',lambda *a,**kw:GeneratorClient(*a,**kw,transport=httpx.MockTransport(remote)))
-    app=create_app(Config(tmp_path,KEY,signing=False));c=TestClient(app)
+    app=create_app(Config(tmp_path,KEY));c=TestClient(app)
     sid=register(c).json()['id'];r=submit(c,sid,CIRCLE,text='ABC');assert r.status_code==202,r.text
     jid=r.json()['id'];app.state.dispatch_once();assert job(c,jid)['status']=='completed'
     raw=remote.body(CIRCLE);e=c.get('/v1/objects/'+jid,headers=AUTH).json()
-    assert e['signature'] is None and e['manifest']['format']=='glb'
+    assert 'signature' not in e and e['manifest']['format']=='glb'
     assert e['manifest']['files']['content']['sha256']==hashlib.sha256(raw).hexdigest()
     assert c.get('/v1/objects/'+jid+'/content',headers=AUTH).content==raw
     assert not (tmp_path/'signing-key.pem').exists()
-
-
-def test_signing_failure_never_downgrades(tmp_path,monkeypatch):
-    from server.signing import Signer
-    c=TestClient(create_app(Config(tmp_path,KEY,signing=True)),raise_server_exceptions=False)
-    def fail(*a):raise RuntimeError('test signing failure')
-    monkeypatch.setattr(Signer,'sign',fail)
-    r=upload(c,spz_data());assert r.status_code>=400
-    assert c.get('/v1/objects',headers=AUTH).json()['total']==0
 
 
 def test_v072_fingerprint_normalizes_tls_column(tmp_path,monkeypatch):

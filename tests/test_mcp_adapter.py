@@ -33,7 +33,7 @@ def test_path_injection(kind,id):
 
 
 def test_content_reference():
-    e={'manifest':{'id':ID,'kind':'scene','files':{'content':{'sha256':'1'*64},'camera':{},'evil':{'url':'https://evil.example'}}},'signature':'signed'}
+    e={'manifest':{'id':ID,'kind':'scene','files':{'content':{'sha256':'1'*64},'camera':{},'evil':{'url':'https://evil.example'}}}}
     r=client(lambda req:httpx.Response(200,json=e)).content('scenes',ID)
     assert r['envelope']==e and r['asset_paths']=={'content':f'/v1/scenes/{ID}/content','camera':f'/v1/scenes/{ID}/camera'}
 

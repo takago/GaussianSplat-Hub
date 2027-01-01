@@ -71,7 +71,7 @@ def run(args,work):
     clean={k:v for k,v in os.environ.items() if not k.startswith(('GS_','OPENAI_')) and k!='PYTHONPATH'}
     akey=secrets.token_urlsafe(32);ckey=secrets.token_urlsafe(32)
     art_env={**clean,'GS_GENERATOR_KEY':akey,'PYTHONPATH':str(args.art_root),'GS_ART_LLM_BASE_URL':'','GS_ART_LLM_MODEL':''}
-    core_env={**clean,'GS_API_KEY':ckey,'GS_DATA_DIR':str(work/'data'),'GS_SIGNING':'1','GS_PUBLIC_READ':'0'}
+    core_env={**clean,'GS_API_KEY':ckey,'GS_DATA_DIR':str(work/'data'),'GS_PUBLIC_READ':'0'}
     with process([args.art_python,'-m','gaussianart.service','--no-env-file'],args.art_root,art_env,work/'art.log') as (url,art), \
          process([sys.executable,'-m','uvicorn','server.main:create_app','--factory','--workers','1'],ROOT,core_env,work/'server.log') as (_,core):
         art.headers['Authorization']='Bearer '+akey;core.headers['Authorization']='Bearer '+ckey
@@ -94,8 +94,7 @@ def run(args,work):
                 return j if j['status']=='completed' else None
             result=poll(done,60)['result'];envelope=check(core.get('/v1/objects/'+id));manifest=envelope['manifest'];folder=work/id;folder.mkdir()
             body=core.get('/v1/objects/'+id+'/content');body.raise_for_status();(folder/manifest['files']['content']['filename']).write_bytes(body.content)
-            key=work/'public.pem';key.write_text(check(core.get('/v1/signing-key'))['public_key_pem'])
-            verify_tool.verify(envelope,folder,key)
+            verify_tool.verify(envelope,folder)
             assert manifest['gaussian_count']==result['gaussian_count'] and manifest['animated']==(result['format']=='glb')
             if result['format']=='glb':assert inspect_glb(folder/'model.glb')['animated']
             import sqlite3
@@ -104,15 +103,15 @@ def run(args,work):
             assert rid!=id and policy=='server'
             poll(lambda:art.get('/v1/jobs/'+rid).status_code==404)
             check(core.delete('/v1/jobs/'+id));assert core.get('/v1/objects/'+id).status_code==200
-            print(f'PASS actual Generation API: {model}, {manifest["gaussian_count"]} Gaussian, {result["format"]}, signed, cleaned up')
+            print(f'PASS actual Generation API: {model}, {manifest["gaussian_count"]} Gaussian, {result["format"]}, hash verified, cleaned up')
         if 'gaussianart-circle-static' not in models:print('SKIP native SPZ: official encoder unavailable')
         version,samples=samples_tool.read_samples(args.art_root/'samples');samples_tool.import_samples(core,samples,version);samples_tool.import_samples(core,samples,version)
         assert check(core.get('/v1/objects'))['total']==len(models)+7
         for name,body,desc,meta in samples:
             existing=samples_tool.matching_object(core,f'GaussianArt v{version} / '+name);id=existing['id'];envelope=check(core.get('/v1/objects/'+id));folder=work/id;folder.mkdir()
             response=core.get('/v1/objects/'+id+'/content');response.raise_for_status();(folder/'model.glb').write_bytes(response.content)
-            verify_tool.verify(envelope,folder,key);assert hashlib.sha256(response.content).hexdigest()==desc['sha256']
-        print('PASS all seven real samples: registered, identical rerun skipped, signatures and downloads verified')
+            verify_tool.verify(envelope,folder);assert hashlib.sha256(response.content).hexdigest()==desc['sha256']
+        print('PASS all seven real samples: registered, identical rerun skipped, downloads verified')
 
 
 def main():

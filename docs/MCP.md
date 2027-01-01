@@ -92,10 +92,9 @@ For an MCP host that only supports stdio, retain the lightweight client-side bri
 
 | Tool | Purpose | Access |
 |---|---|---|
-| hub_info | Version, capabilities, signature policy | default |
+| hub_info | Version, capabilities | default |
 | search_contents | Scene/object name search (paginated) | default |
-| get_content | Manifest, signature, relative asset paths | default |
-| get_signing_key | Public key / fingerprint (independent trust needed) | default |
+| get_content | Manifest, relative asset paths | default |
 | list_services | Registered IDs and state, no origin/key | default |
 | refresh_service | Probe one known service to refresh capabilities | default |
 | list_generators | Available service/model choices | default |
@@ -141,6 +140,6 @@ After completion, inspect `result.kind` and `result.id` and open the resulting a
 
 `pipeline_capabilities` reports whether AI roles are assigned. Generation mode adds `generate_object_from_text` and `generate_scene_from_text`; see [examples and setup](AI-SERVICES.md#rest-and-mcp). Administration and external credentials are not exposed through MCP.
 
-With optional signing, use verified HTTPS for unsigned content, verify any present signature using an independently trusted key, and always check hashes/lengths. `/v1/signing-key` may return 404 on a keyless catalogue. See [TLS](TLS.md).
+Use verified HTTPS and always check asset hashes/lengths. See [TLS](TLS.md).
 
 For `generate_object_from_text` and `generate_scene_from_text`, omit `refine_prompt` to use the Hub default (refine if an LLM is assigned). Explicit `false` skips refinement; `true` requires an assigned LLM.

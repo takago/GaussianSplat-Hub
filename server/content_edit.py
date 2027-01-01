@@ -78,7 +78,7 @@ def sync_dir(path):
 
 
 def install_content_edit(app, *, connect, authorize, row_for, lock, stage, store,
-                         signer, describe, thumbnail_upload):
+                         describe, thumbnail_upload):
     @app.post('/v1/{kind}/{id}/edit', dependencies=[Depends(authorize)])
     def edit(kind: str, id: uuid.UUID,
              revision: int = Form(..., ge=1, le=2147483647),
@@ -123,16 +123,11 @@ def install_content_edit(app, *, connect, authorize, row_for, lock, stage, store
                     elif remove_thumbnail:
                         m['files'].pop('thumbnail', None)
                     if m == old:
-                        return {'manifest': old, 'signature': row['jws']}
+                        return {'manifest': old}
                     if revision == 2147483647:
                         raise HTTPException(409, 'Content revision limit reached')
-                    # Refuse to silently downgrade a signed record when the server
-                    # is temporarily running with signing disabled.
-                    if row['jws'] is not None and signer.key is None:
-                        raise HTTPException(409, 'Enable signing before editing signed content')
                     m['revision'] = revision + 1
                     m['updated_at'] = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
-                    sig = signer.sign(m)
                     if thumbnail is not None:
                         src = work / 'thumbnail.png'
                         dst = thumbnail_path(folder, m['files']['thumbnail'])
@@ -142,8 +137,8 @@ def install_content_edit(app, *, connect, authorize, row_for, lock, stage, store
                         sync_dir(folder)
                     # A failed/crashed edit may leave an unreferenced thumbnail,
                     # but the old manifest and payload are never overwritten.
-                    c.execute('UPDATE contents SET kind=?,name=?,manifest=?,jws=? WHERE id=?',
-                              (target, name, json.dumps(m, ensure_ascii=False, allow_nan=False), sig, str(id)))
+                    c.execute('UPDATE contents SET kind=?,name=?,manifest=? WHERE id=?',
+                              (target, name, json.dumps(m, ensure_ascii=False, allow_nan=False), str(id)))
                     c.commit()
                     # Prune only old internal blobs after commit. Legacy fixed-name
                     # thumbnails are retained; already-open downloads remain valid.
@@ -153,7 +148,7 @@ def install_content_edit(app, *, connect, authorize, row_for, lock, stage, store
                             thumbnail_path(folder, previous).unlink(missing_ok=True)
                         except (OSError, HTTPException):
                             pass
-                    return {'manifest': m, 'signature': sig}
+                    return {'manifest': m}
         except (FormatError, ValueError, KeyError, TypeError, IndexError, OverflowError,
                 Image.DecompressionBombError, Image.DecompressionBombWarning) as e:
             raise HTTPException(422, 'Invalid edit asset: ' + str(e)[:160]) from None

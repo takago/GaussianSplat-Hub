@@ -1,6 +1,5 @@
-"""Small single-process content catalogue; local staging, immutable payloads, signed manifests."""
+"""Small single-process content catalogue; local staging, immutable payloads, hash-described manifests."""
 from contextlib import asynccontextmanager, closing
-from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib, hmac, importlib.util, io, json, os, secrets, shutil, sqlite3, subprocess, sys, tempfile, threading, uuid
@@ -12,7 +11,6 @@ from PIL import Image
 from . import __version__
 from .config import Config
 from .formats import inspect_spz,inspect_glb,inspect_camera,FormatError,MAX_GLB,MAX_SPZ
-from .signing import Signer
 from .jobs import install_jobs
 from .ai_services import install_ai_services
 from .http_util import BodyLimit, copy_upload
@@ -32,19 +30,14 @@ def create_app(config=None):
     cfg=config or Config.env()
     root=cfg.root;root.mkdir(parents=True,exist_ok=True,mode=0o700);store=root/'contents';store.mkdir(exist_ok=True);stage=root/'staging';stage.mkdir(exist_ok=True)
     db=root/'catalog.sqlite3';lock=threading.RLock();import_lock=threading.Lock()
-    key_path=root/'signing-key.pem'
-    signed_records=False
-    if db.exists():
-        with closing(sqlite3.connect(db)) as existing:
-            signed_records=bool(existing.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='contents'").fetchone()[0] and existing.execute('SELECT 1 FROM contents WHERE jws IS NOT NULL LIMIT 1').fetchone())
-    if cfg.signing is None:cfg=replace(cfg,signing=key_path.exists() or signed_records)
-    if signed_records and not key_path.exists():
-        raise RuntimeError('Signing key missing for existing signed catalogue; restore key from backup')
-    signer=Signer(key_path,cfg.signing,retain_public=signed_records)
     def connect():
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:
-        c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)');c.commit()
+        c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)')
+        # Keep nullable legacy column for image rollback; refuse silent downgrade.
+        if c.execute('SELECT 1 FROM contents WHERE jws IS NOT NULL LIMIT 1').fetchone():
+            raise RuntimeError('Legacy signed catalogue: back up and remove old signatures with v0.7.8 before upgrading')
+        c.commit()
     app=FastAPI(title='GaussianSplat-Hub',version=__version__,docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key)
     @app.exception_handler(RequestValidationError)
     async def validation_error(request,exc):
@@ -61,7 +54,7 @@ def create_app(config=None):
         row=c.execute('SELECT * FROM contents WHERE id=? AND kind=?',(str(id),kind)).fetchone()
         if row is None:raise HTTPException(404,'Content not found')
         return row
-    def envelope(row):return {'manifest':json.loads(row['manifest']),'signature':row['jws']}
+    def envelope(row):return {'manifest':json.loads(row['manifest'])}
     def build_manifest(work,id,kind,name,description,tags,ext,meta):
         output=work/('model.glb' if ext=='.glb' else 'model.spz')
         files={'content':describe(output,'model/gltf-binary' if ext=='.glb' else 'application/octet-stream')}
@@ -72,7 +65,7 @@ def create_app(config=None):
     def publish(work,manifest,on_commit=None):
         # Same transaction for catalogue and job completion. Files are renamed before
         # commit; failure cleans up our own rename. A hard crash may leave an orphan.
-        id=manifest['id'];target=store/id;sig=signer.sign(manifest);moved=False
+        id=manifest['id'];target=store/id;moved=False
         with lock,closing(connect()) as c:
             try:
                 c.execute('BEGIN IMMEDIATE')
@@ -81,10 +74,10 @@ def create_app(config=None):
                 if on_commit:on_commit(c)
                 if target.exists():raise HTTPException(409,'Content directory already exists')
                 os.rename(work,target);moved=True
-                c.execute('INSERT INTO contents VALUES (?,?,?,?,?,?)',(id,manifest['kind']+'s',manifest['name'],manifest['created_at'],json.dumps(manifest,ensure_ascii=False,allow_nan=False),sig));c.commit();moved=False
+                c.execute('INSERT INTO contents (id,kind,name,created,manifest) VALUES (?,?,?,?,?)',(id,manifest['kind']+'s',manifest['name'],manifest['created_at'],json.dumps(manifest,ensure_ascii=False,allow_nan=False)));c.commit();moved=False
             finally:
                 if moved:shutil.rmtree(target,ignore_errors=True)
-        return {'manifest':manifest,'signature':sig}
+        return {'manifest':manifest}
     def thumbnail_upload(thumbnail,work):
         p=work/'thumb-upload';copy_upload(thumbnail,p,8*1024**2)
         try:
@@ -98,13 +91,9 @@ def create_app(config=None):
     @app.get('/',response_class=HTMLResponse,include_in_schema=False)
     def home():return HTMLResponse(WEB.read_text(encoding='utf-8').replace('@@SERVER_VERSION@@', __version__).replace('@@MCP_MODE@@', ('生成可能' if cfg.mcp_enable_generation else '読み取り') if cfg.mcp_enabled else '無効'),headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; frame-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
     @app.get('/v1/info',dependencies=[Depends(read_authorize)])
-    def info():return {'version':__version__,'viewer_baseline':'v0.1.9','signing':cfg.signing,'public_read':cfg.public_read,'kid':signer.kid,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
-    @app.get('/v1/signing-key',dependencies=[Depends(read_authorize)])
-    def public_key():
-        if signer.pem is None:raise HTTPException(404,'Signing disabled')
-        return {'alg':'ES256','kid':signer.kid,'public_key_pem':signer.pem,'trust_note':'Verify fingerprint through a trusted channel before use.'}
+    def info():return {'version':__version__,'viewer_baseline':'v0.1.9','public_read':cfg.public_read,'formats':['spz','glb'],'conversion_available':importlib.util.find_spec('spz') is not None}
     install_web_viewer(app)
-    install_content_edit(app,connect=connect,authorize=authorize,row_for=row_for,lock=lock,stage=stage,store=store,signer=signer,describe=describe,thumbnail_upload=thumbnail_upload)
+    install_content_edit(app,connect=connect,authorize=authorize,row_for=row_for,lock=lock,stage=stage,store=store,describe=describe,thumbnail_upload=thumbnail_upload)
     install_ai_services(app,cfg,connect,authorize)
     install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbnail_upload,build_manifest,publish)
     @app.get('/v1/{kind}',dependencies=[Depends(read_authorize)])

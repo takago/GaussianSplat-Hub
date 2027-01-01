@@ -31,7 +31,7 @@ def main():
         services.append({'id':id,'name':id,'url':'http://127.0.0.1:8103','connection':'online','model':None,'models':models,'available':True})
     registry={'items':[{'id':'image','name':'Image API','kind':'image','model':'fixture','base_url':'http://fixture/v1','has_api_key':True,'size':'1024x1024'},{'id':'llm','name':'Test LLM','kind':'llm','model':'fixture-llm','base_url':'http://fixture/v1','has_api_key':True,'reasoning_effort':'auto'}],'roles':{'object_image':'image','hub_llm':'llm'}}
     with tempfile.TemporaryDirectory() as tmp:
-        with TestClient(create_app(Config(Path(tmp),'test-key-for-browser-123456789',signing=False))) as c:
+        with TestClient(create_app(Config(Path(tmp),'test-key-for-browser-123456789'))) as c:
             home=c.get('/');assert home.status_code==200
             html=home.text;csp=home.headers['content-security-policy']
     buf=io.BytesIO();Image.new('RGB',(40,30),'red').save(buf,format='PNG');png=buf.getvalue()

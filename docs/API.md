@@ -7,8 +7,7 @@ Bearer authentication for all content routes by default. `/health` and the manag
 | Method | Path | Meaning |
 |---|---|---|
 | GET | /health | Liveness |
-| GET | /v1/info | Version, signature status, converter availability |
-| GET | /v1/signing-key | ES256 public key PEM and SHA-256 SPKI fingerprint; 404 if no key available |
+| GET | /v1/info | Version, converter availability |
 | GET | /v1/scenes or /v1/objects | `q` literal name substring (ASCII case-insensitive), `limit` 1–200, `offset` |
 | POST | /v1/scenes or /v1/objects | multipart `model`, `name`, optional `description`, `tags` comma separated, `source_coordinates=RDF`, `camera`, `thumbnail` |
 | GET | /v1/scenes/{id} or /v1/objects/{id} | Manifest and optional JWS |
@@ -36,16 +35,15 @@ Envelope shape:
     "animated": false,
     "gaussian_count": 1026508,
     "files": {"content": {"filename": "model.spz", "bytes": 16689160, "sha256": "<64 lowercase hex characters>", "media_type": "application/octet-stream"}}
-  },
-  "signature": "<JWS compact serialization or null>"
+  }
 }
 ```
 
-Illustrative subset, not actual signed data. Full manifest also includes source format, description, tags, created_at, Viewer baseline, SH degree, optional camera/thumbnail info and animation metadata. Source SPZ is RUB, Viewer output RDF; GLB uses its native glTF frame. Asset roles are authoritative, not the original input filenames. Client should derive endpoints from the requested base URL, kind and UUID, not follow arbitrary URLs or redirects. When downloading a Scene, save the matching camera beside the model as `model.cameras.json`. Cache by server identity + UUID/revision + digest, in a separate directory per asset set. Verify manifest identity, signatures and hashes before atomic cache promotion.
+Illustrative subset. Full manifest also includes source format, description, tags, created_at, Viewer baseline, SH degree, optional camera/thumbnail info and animation metadata. Source SPZ is RUB, Viewer output RDF; GLB uses its native glTF frame. Asset roles are authoritative, not the original input filenames. Client should derive endpoints from the requested base URL, kind and UUID, not follow arbitrary URLs or redirects. When downloading a Scene, save the matching camera beside the model as `model.cameras.json`. Cache by server identity + UUID/revision + digest, in a separate directory per asset set. Verify manifest identity, lengths and hashes before atomic cache promotion.
 
-The edit endpoint accepts `revision`, `target_kind` (scene/object), `name`, `description`, `tags`, optional `thumbnail` or `remove_thumbnail` (not both). Stale revisions and newly duplicate names return 409. Old duplicates remain. A scene camera is hidden when moved to Object and restored on moving back. Thumbnail wire filename stays `thumbnail.png`; internal storage is content-addressed. A signed record cannot be silently downgraded while signing is disabled.
+The edit endpoint accepts `revision`, `target_kind` (scene/object), `name`, `description`, `tags`, optional `thumbnail` or `remove_thumbnail` (not both). Stale revisions and newly duplicate names return 409. Old duplicates remain. A scene camera is hidden when moved to Object and restored on moving back. Thumbnail wire filename stays `thumbnail.png`; internal storage is content-addressed.
 
-The management HTML uses the same API. The browser Viewer checks hashes and signatures when Web Crypto is available; a key obtained from the same server is not independent trust verification. Use trusted HTTPS and independently verified keys with the CLI or DotNet Viewer.
+The management HTML uses the same API. The browser Viewer checks hashes when Web Crypto is available. Use trusted HTTPS; SHA-256 alone does not authenticate the sender.
 
 ## Optional generation (preview1)
 
@@ -81,6 +79,6 @@ See [AI service configuration and new form fields](AI-SERVICES.md#rest-and-mcp).
 - `POST /v1/jobs` returns 409 `Duplicate content name` if the normalized target name is occupied by a catalogue item or active generation of the same kind. Manual upload/edit also respect reservations. API names are not suffixed; WebUI optionally adds a local timestamp (default on). Automatic/text admission can return 502 with a redacted connection failure or 422 for an unadvertised model. Never blindly retry ambiguous job submissions.
 - Existing response fields, IDs, routes and job status remain. `available` no longer tracks freshness for automatically discovered models; use `connection` for that. DotNet v0.2.6 may continue to probe and require `online` before submitting.
 
-## TLS and optional signatures (v0.7.3)
+## TLS and asset integrity (v0.7.9-dev1)
 
-`/v1/info.signing` describes new registrations; `kid` may still be present for previously signed content. New unsigned content has `signature: null`; signatures are not stripped from existing envelopes. Always check length, SHA-256 and supported structure. See [TLS](TLS.md).
+Content signing and the public-key API have been removed. Content envelopes contain only `manifest`. Always check identity, length, SHA-256 and supported structure over authenticated HTTPS. See [TLS](TLS.md).

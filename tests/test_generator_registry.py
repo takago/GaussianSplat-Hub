@@ -49,14 +49,12 @@ def age(root, seconds=65):
 
 def test_expiry_restart_offline_recovery_and_valid_deletion(tmp_path,monkeypatch):
     cfg,app,c,remote,state,sid=setup(tmp_path,monkeypatch)
-    key=c.get('/v1/signing-key',headers=AUTH).json()
     before=list_models(c);assert CIRCLE in before and state['calls']==1
     age(cfg.root)
     assert all(m['available'] and m['connection']=='unknown' for m in list_models(c).values())
     assert state['calls']==1
     state['failure']='offline';app=create_app(cfg);c=TestClient(app)
     assert set(list_models(c))==set(before)
-    assert c.get('/v1/signing-key',headers=AUTH).json()==key
     app.state.refresh_registry_once();after=list_models(c)
     assert set(after)==set(before) and all(m['connection']=='offline' and m['available'] for m in after.values())
     assert after[CIRCLE]['last_error']=='generator_connection_failed'
@@ -99,13 +97,11 @@ def test_concurrent_probe_and_setting_revision(tmp_path,monkeypatch):
 def test_v071_schema_migration_and_no_manual_probe(tmp_path,monkeypatch):
     cfg,app,c,remote,state,sid=setup(tmp_path,monkeypatch)
     # Simulate the exact missing v0.7.1 registry columns/tables. Keep data,
-    # credentials, IDs and signing key intact.
-    key=(cfg.root/'signing-key.pem').read_bytes()
+    # credentials and IDs intact.
     with sqlite3.connect(cfg.root/'catalog.sqlite3') as db:
         db.execute('DROP TABLE generation_service_registry')
         db.execute('ALTER TABLE generation_services DROP COLUMN verify_tls');db.execute('ALTER TABLE generation_services DROP COLUMN config_revision')
     app=create_app(cfg);c=TestClient(app)
-    assert (cfg.root/'signing-key.pem').read_bytes()==key
     assert list_models(c)=={}
     app.state.refresh_registry_once();assert CIRCLE in list_models(c)
     r=art_submit(c,sid,text='ABC');assert r.status_code==202,r.text

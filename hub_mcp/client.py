@@ -113,7 +113,6 @@ class HubClient:
             raise HubError('Hub connection or response failed.'+hint) from None
 
     def info(self):return self.request('GET','/v1/info')
-    def signing_key(self):return self.request('GET','/v1/signing-key')
     def search(self,kind,query='',limit=20,offset=0):
         if not isinstance(query,str) or len(query)>200:raise HubError('Query exceeds 200 characters.')
         return self.request('GET','/v1/'+collection(kind),params={'q':query,'limit':bounded(limit,1,50,'limit'),'offset':bounded(offset,0,1000000,'offset')})
@@ -126,7 +125,7 @@ class HubClient:
             paths={role:path+'/'+role for role in ('content','camera','thumbnail') if role in files}
         except (KeyError,TypeError,ValueError):raise HubError('Unexpected manifest identity.') from None
         # Keep the envelope byte semantics unchanged, never substitute untrusted URLs.
-        return {'envelope':envelope,'asset_paths':paths,'note':'Download through verified HTTPS and authenticated REST. Verify any present signature with an independently trusted key; unsigned content has no signature authentication. Always verify bytes and SHA-256. No binary is embedded.'}
+        return {'envelope':envelope,'asset_paths':paths,'note':'Download through verified HTTPS and authenticated REST. Always verify bytes and SHA-256. No binary is embedded.'}
     def services(self):
         result=self.request('GET','/v1/services')
         return {'items':[self.service_summary(s) for s in result['items']]}

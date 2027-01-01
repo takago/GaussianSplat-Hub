@@ -12,7 +12,6 @@ export function editError(err){
   const s=String(err?.message||err);
   if(s.includes('Duplicate content name'))return '同じ種別に同じ名称の作品が存在します．別の名称にしてください．';
   if(s.includes('Content revision changed')||s.startsWith('404 '))return '作品が変更または削除されました．閉じて一覧を更新してください．';
-  if(s.includes('Enable signing'))return '署名付き作品の編集にはServerの署名機能を有効にしてください．';
   return s;
 }
 export async function submitEdit(api,m,changes,signal){

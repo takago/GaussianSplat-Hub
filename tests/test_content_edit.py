@@ -43,12 +43,11 @@ def manifest(r,code=200):
     return r.json()['manifest']
 
 
-def check_signed(c,r):
-    pem=c.get('/v1/signing-key',headers=AUTH).json()['public_key_pem']
-    return verify(r.json(),pem)
+def check_envelope(c,r):
+    return verify(r.json())
 
 
-def test_names_move_revision_and_signature(tmp_path):
+def test_names_move_revision_and_manifest(tmp_path):
     with TestClient(create_app(Config(tmp_path,KEY))) as c:
         original=spz_data();m=manifest(upload(c,'Étoile',data=original),201)
         assert upload(c,'  E\u0301TOILE ').status_code==409
@@ -60,7 +59,7 @@ def test_names_move_revision_and_signature(tmp_path):
         assert edit(c,m,target_kind='other').status_code==422
         assert manifest(edit(c,m))==m
         r=edit(c,m,target_kind='scene',name='Different',description='new',tags='x, y')
-        n=manifest(r);assert check_signed(c,r)==n
+        n=manifest(r);assert check_envelope(c,r)==n
         assert n['revision']==2 and n['id']==m['id'] and n['kind']=='scene'
         assert n['created_at']==m['created_at'] and n['files']['content']==m['files']['content']
         assert n['description']=='new' and n['tags']==['x','y']
@@ -98,7 +97,7 @@ def test_thumbnail_versions_and_restart(tmp_path):
         first=c.get(base(m)+'/thumbnail',headers=AUTH).content
         assert edit(c,m,thumbnail=b'not PNG').status_code==422
         assert edit(c,m,thumbnail=png('blue'),remove_thumbnail=True).status_code==422
-        r=edit(c,m,thumbnail=png('blue'));n=manifest(r);assert check_signed(c,r)==n
+        r=edit(c,m,thumbnail=png('blue'));n=manifest(r);assert check_envelope(c,r)==n
         assert n['files']['thumbnail']['filename']=='thumbnail.png'
         assert n['files']['content']==m['files']['content'] and n['revision']==2
         result=c.get(base(n)+'/thumbnail',headers=AUTH);assert result.status_code==200
@@ -141,17 +140,6 @@ def test_concurrent_revision_and_name(tmp_path):
             codes=list(pool.map(lambda _:upload(c,'new').status_code,range(2)))
         assert codes.count(201)==1 and all(x in (201,409,503) for x in codes)
         assert upload(c,'new').status_code==409
-
-
-def test_signing_disabled_cannot_downgrade(tmp_path):
-    with TestClient(create_app(Config(tmp_path,KEY))) as c:
-        m=manifest(upload(c),201)
-    with TestClient(create_app(Config(tmp_path,KEY,signing=False,public_read=True))) as c:
-        assert edit(c,m,name='changed').status_code==409
-        assert edit(c,m,auth={},name='changed').status_code==401
-        assert c.get(base(m)).json()['manifest']==m
-        n=manifest(upload(c,'unsigned'),201)
-        r=edit(c,n,name='new');assert manifest(r)['revision']==2 and r.json()['signature'] is None
 
 
 def test_missing_thumbnail_does_not_return_old_image(tmp_path):

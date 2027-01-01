@@ -1,6 +1,6 @@
 {
   "name": "gaussiansplat-hub-web-viewer",
-  "version": "0.7.8",
+  "version": "0.7.9-dev1",
   "private": true,
   "type": "module",
   "scripts": {

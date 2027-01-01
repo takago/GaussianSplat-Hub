@@ -52,6 +52,8 @@ def remove_legacy_signature_column(c):
 def normalized_db_hash(c, *, ignore_generator_registry=False, normalize_unsigned_legacy=False):
     # Backup API takes a consistent snapshot including WAL, without writing the
     # source. Upgrade only the copy; old job rows acquire NULL new fields.
+    if c.in_transaction:
+        raise ValueError("Catalogue fingerprint requires a connection without an active transaction")
     with closing(sqlite3.connect(':memory:')) as snapshot:
         c.backup(snapshot)
         if normalize_unsigned_legacy:

@@ -475,4 +475,7 @@ def test_signature_column_migration_fingerprint_and_rollback(tmp_path):
     assert not same_catalogue(old,archive('new.tar.gz'))
     with sqlite3.connect(db) as c:
         c.execute("INSERT INTO ai_roles VALUES ('hub_llm','x')")
+        with pytest.raises(ValueError, match="active transaction"):
+            normalized_db_hash(c,normalize_unsigned_legacy=True)
+        c.commit()
         assert normalized_db_hash(c,normalize_unsigned_legacy=True)!=before

@@ -1,4 +1,4 @@
-# Hub 内蔵 MCP / Embedded private MCP (v0.7.6)
+# Hub 内蔵 MCP / Embedded private MCP (v0.7.7)
 
 MCP Streamable HTTP is an optional interface at `/mcp` in the existing Hub process and port. The official MCP Python SDK is pinned to `mcp==2.4.1`. The adapter invokes the same REST API in-process via ASGI (no second TCP server, no direct DB access). REST, WebUI, generator APIs and persistent volume format remain unchanged. MCP is disabled by default, even if the SDK is installed. The former dev1 sidecar Docker recipe is removed; the stdio adapter remains available for clients that cannot send HTTP bearer headers.
 
@@ -10,8 +10,8 @@ First update only the Hub image using the usual `manage.sh update server` proced
 
 ```sh
 # Use a published release; see Maintenance for pre-release local-tag testing.
-bash manage.sh update server --target v0.7.6
-bash manage.sh update server --target v0.7.6 --apply --ack-stop
+bash manage.sh update server --target v0.7.7
+bash manage.sh update server --target v0.7.7 --apply --ack-stop
 bash manage.sh version
 # Configure embedded MCP read access (no new key or prompt).
 bash manage.sh config-mcp server --mcp-mode read --ack-stop
@@ -142,3 +142,5 @@ After completion, inspect `result.kind` and `result.id` and open the resulting a
 `pipeline_capabilities` reports whether AI roles are assigned. Generation mode adds `generate_object_from_text` and `generate_scene_from_text`; see [examples and setup](AI-SERVICES.md#rest-and-mcp). Administration and external credentials are not exposed through MCP.
 
 With optional signing, use verified HTTPS for unsigned content, verify any present signature using an independently trusted key, and always check hashes/lengths. `/v1/signing-key` may return 404 on a keyless catalogue. See [TLS](TLS.md).
+
+For `generate_object_from_text` and `generate_scene_from_text`, omit `refine_prompt` to use the Hub default (refine if an LLM is assigned). Explicit `false` skips refinement; `true` requires an assigned LLM.

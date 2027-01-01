@@ -91,12 +91,12 @@ def build_server(settings,transport=None):
             return await invoke(client.submit_image, service_id,model,name,image_base64,gaussians=gaussians,seed=seed,background=background,margin=margin,projection=projection)
 
         @server.tool(annotations=submit)
-        async def generate_object_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool=False,gaussians:int|None=None)->dict:
-            """Queue external image generation then Idol. Check pipeline_capabilities and list_generators, obtain user approval first. May incur charges. Returns a job ID; poll get_job."""
+        async def generate_object_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool|None=None,gaussians:int|None=None)->dict:
+            """Queue external image generation then Idol. Check pipeline_capabilities and list_generators, obtain user approval first. Omit refine_prompt to use the Hub default (LLM when assigned); false skips refinement. May incur charges. Returns a job ID; poll get_job."""
             return await invoke(client.submit_pipeline,service_id,'idol',name,prompt,refine_prompt,gaussians)
         @server.tool(annotations=submit)
-        async def generate_scene_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool=False)->dict:
-            """Queue external ERP panorama generation then UniSHARP (noncommercial). Check pipeline_capabilities and list_generators, obtain user approval first. May incur charges."""
+        async def generate_scene_from_text(service_id:str,name:str,prompt:str,refine_prompt:bool|None=None)->dict:
+            """Queue external ERP panorama generation then UniSHARP (noncommercial). Check pipeline_capabilities and list_generators, obtain user approval first. Omit refine_prompt to use the Hub default (LLM when assigned); false skips refinement. May incur charges."""
             return await invoke(client.submit_pipeline,service_id,'unisharp',name,prompt,refine_prompt)
 
         @server.tool(annotations=destructive)

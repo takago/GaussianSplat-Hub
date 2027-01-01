@@ -114,6 +114,52 @@ def test_object_refinement_pipeline_persists_prompt_and_uses_it_once(core,monkey
     assert j['source']['image_ready'] and (cfg.root/'jobs'/jid/'input.image').read_bytes()==png()
 
 
+@pytest.mark.parametrize('model,role,kind,size',[('mock','object_image','image',(40,30)),('mock-scene','scene_image','panorama',(80,40))])
+@pytest.mark.parametrize('assigned_llm,refine,expected',[(False,None,False),(False,'false',False),(False,'true',None),(True,None,True),(True,'true',True),(True,'false',False)])
+def test_refinement_default_and_explicit_override(core,monkeypatch,model,role,kind,size,assigned_llm,refine,expected):
+    _,app,c=core;sid=new_service(c,model=model).json()['id']
+    assign(c,role,register(c,kind,size=f'{size[0]}x{size[1]}').json()['id'])
+    llm_id=register(c,'llm').json()['id'] if assigned_llm else None
+    if llm_id:assert assign(c,'hub_llm',llm_id).status_code==200
+    kwargs={} if refine is None else {'refine_prompt':refine}
+    r=submit(c,sid,**kwargs)
+    if expected is None:
+        assert r.status_code==503;return
+    assert r.status_code==202,r.text
+    jid=r.json()['id'];calls=[]
+    assert r.json()['source']['llm_service_id']==(llm_id if expected else None)
+    def handler(req):
+        body=json.loads(req.content);calls.append((req.url.path,body))
+        if req.url.path.endswith('/chat/completions'):
+            assert body['messages'][1]['content']=='ラーメン'
+            instruction=body['messages'][0]['content']
+            assert ('360x180' in instruction)==(kind=='panorama')
+            return httpx.Response(200,json={'choices':[{'message':{'content':'Refined prompt'}}]})
+        assert body['prompt']==('Refined prompt' if expected else 'ラーメン')
+        return img_response(size)
+    mock_client(monkeypatch,handler);app.state.prepare_image_once();app.state.prepare_image_once()
+    assert [p for p,_ in calls]==(['/v1/chat/completions'] if expected else [])+['/v1/images/generations']
+    assert job(c,jid)['source']['image_prompt']==('Refined prompt' if expected else 'ラーメン')
+
+def test_default_refinement_llm_failure_never_falls_back(core,monkeypatch):
+    _,app,c=core;sid=new_service(c).json()['id']
+    assert assign(c,'object_image',register(c).json()['id']).status_code==200
+    assert assign(c,'hub_llm',register(c,'llm').json()['id']).status_code==200
+    jid=submit(c,sid).json()['id'];calls=[]
+    def handler(req):
+        calls.append(req.url.path);return httpx.Response(500,text=SECRET)
+    mock_client(monkeypatch,handler);app.state.prepare_image_once();app.state.prepare_image_once()
+    assert calls==['/v1/chat/completions']
+    assert job(c,jid)['status']=='failed' and job(c,jid)['error']=='external_http_error'
+
+@pytest.mark.parametrize('refine,field',[(None,None),(True,b'refine_prompt=true'),(False,b'refine_prompt=false')])
+def test_mcp_refinement_preserves_optional_field(refine,field):
+    def handler(req):
+        assert (b'refine_prompt=' not in req.content) if field is None else (field in req.content)
+        return httpx.Response(202,json={'id':ID})
+    c=HubClient(Settings('http://localhost',KEY,enable_generation=True),httpx.MockTransport(handler))
+    assert c.submit_pipeline(ID,'idol','x','x',refine)['id']==ID
+
 def test_cancel_during_external_request_never_resurrects_job(core,monkeypatch):
     cfg,app,c=core;sid=new_service(c).json()['id'];assign(c,'object_image',register(c).json()['id']);jid=submit(c,sid).json()['id']
     def handler(req):

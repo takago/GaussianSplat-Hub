@@ -80,7 +80,7 @@ ERRORS={401:'Authentication required',404:'Resource not found',409:'Conflict',41
 JOB_DESCRIPTION=('Select a service ID and advertised model from listGenerators. Refresh capabilities with testService if needed. '
  'Use multipart/form-data (image), or multipart/form-data / application/x-www-form-urlencoded (text only). '
  'Idol: image plus optional gaussians (32768–1048576, multiple of 32), seed, background, margin. '
- 'For Idol or UniSHARP, send source_prompt instead of image to use the assigned external image service. Optional refine_prompt=true uses the assigned Hub LLM. UniSHARP text input requires declared ERP output; projection is panorama. '
+ 'For Idol or UniSHARP, send source_prompt instead of image to use the assigned external image service. Omit refine_prompt to refine when a Hub LLM is assigned; true requires one, false sends the original prompt. UniSHARP text input requires declared ERP output; projection is panorama. '
  'UniSHARP: image plus projection (perspective/panorama; panorama 2:1; noncommercial). '
  'GaussianArt free: prompt (nonblank, UTF-8 <=8192 bytes), optional quality and seed. '
  'GaussianArt circle: text, optional style, center_text, repeat, quality, seed; prompt only when advertised. '

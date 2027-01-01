@@ -121,6 +121,15 @@ def main():
         page.evaluate("changePage('generate');refreshGeneration()")
         page.locator('#camera-open').click();page.wait_for_function("cameraStream!==null")
         page.select_option('#source-mode','text');assert page.locator('#image-input-panel').is_hidden() and page.evaluate('cameraStream===null')
+        assert page.locator('#refine-prompt').is_checked()
+        page.uncheck('#refine-prompt');page.select_option('#source-mode','image');page.select_option('#source-mode','text')
+        assert not page.locator('#refine-prompt').is_checked()
+        clear_calls();page.fill('#source-prompt','A red sphere');page.fill('#gen-name','Raw object')
+        page.locator('#generate-submit').click();page.wait_for_function("document.querySelector('#status').textContent.includes('生成要求を受理')")
+        data=next(b for p,m,b in recorded() if p=='/v1/jobs' and m=='POST')
+        if args.synthetic:assert dict(data)['refine_prompt']=='false' and 'image' not in dict(data)
+        else:assert b'name="refine_prompt"\r\n\r\nfalse' in data and b'name="image"; filename=' not in data
+        page.evaluate("changePage('generate');refreshGeneration()")
         page.select_option('#source-mode','image');page.locator('#image-clear').click();assert page.locator('#image-preview').is_hidden()
         # Independent navigation and no unrelated API call when listing services.
         clear_calls();page.locator('#tab-services').click();page.wait_for_function("document.querySelectorAll('#services-list article').length===3")
@@ -172,12 +181,17 @@ def main():
         # Refresh preserves an explicit selection and does not start inference.
         page.locator('#play-refresh').click();page.wait_for_function('!playLoading')
         assert page.locator('#play-generator').input_value()=='unisharp|unisharp'
-        page.select_option('#play-generator','idol|idol');page.fill('#play-prompt','ラーメン');page.fill('#play-name','Ramen');page.check('#play-refine');assert page.locator('#play-timestamp').is_checked();page.uncheck('#play-timestamp')
+        page.select_option('#play-generator','idol|idol');page.fill('#play-prompt','ラーメン');page.fill('#play-name','Ramen');assert page.locator('#play-refine').is_checked();assert page.locator('#play-timestamp').is_checked();page.uncheck('#play-timestamp')
         page.locator('#play-run').click();page.wait_for_function("document.querySelector('#play-job-image').naturalWidth===40")
         assert 'ramen bowl' in page.locator('#play-job-prompt').inner_text() and page.locator('#play-job-view').is_visible()
         data=next(b for p,m,b in recorded() if p=='/v1/jobs' and m=='POST')
         if args.synthetic:assert dict(data)=={'name':'Ramen','service_id':'idol','model':'idol','source_prompt':'ラーメン','refine_prompt':'true'}
         else:assert b'name="source_prompt"' in data and b'name="refine_prompt"' in data
+        clear_calls();page.uncheck('#play-refine');page.fill('#play-name','Ramen raw')
+        page.locator('#play-run').click();page.wait_for_function("!playBusy && document.querySelector('#play-job-image').naturalWidth===40")
+        data=next(b for p,m,b in recorded() if p=='/v1/jobs' and m=='POST')
+        if args.synthetic:assert dict(data)['refine_prompt']=='false'
+        else:assert b'name="refine_prompt"\r\n\r\nfalse' in data
         page.fill('#key','another-key');assert page.locator('#play-job').is_hidden() and page.locator('#play-run').is_disabled()
         # Insecure HTTP should show camera help without requesting a device.
         if args.synthetic:page.evaluate("Object.defineProperty(window,'isSecureContext',{value:false,configurable:true})")

@@ -1,13 +1,13 @@
-# GaussianSplat-Hub v0.7.6
+# GaussianSplat-Hub v0.7.7
 
-既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．MCPもRESTと同じHTTPSとAPIキー（`GS_API_KEY`）を使用し，正規ホストを明示して許可します．更新時は既存の稼働設定と署名設定を維持し，レビュー済みv0.7.6の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
+既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．MCPもRESTと同じHTTPSとAPIキー（`GS_API_KEY`）を使用し，正規ホストを明示して許可します．更新時は既存の稼働設定と署名設定を維持し，レビュー済みv0.7.7の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
 **3D Gaussian Splatting（3DGS）の生成・管理・配信を一つにまとめたサーバです．**
 画像やテキストから3D作品を作り，ブラウザで確認し，XRアプリやAIエージェントから利用できます．金沢工業大学 鷹合研究室が開発しています．旧名称はGaussianSplat-Serverです．
 
-**v0.7.6の追加機能：** [Idol向けプロンプトリファイン](docs/AI-SERVICES.md#idol-oriented-prompt-refinement-v076)．Hub LLMで頭身・顔の解像度・構図を判断し，単一画像からの3DGS生成に適した画像生成指示を作成します．既存のリファイン指定で有効になります．
+**v0.7.7の追加機能：** [Idol向けプロンプトリファイン](docs/AI-SERVICES.md#idol-oriented-prompt-refinement-v076)．Hub LLMで頭身・顔の解像度・構図を判断し，単一画像からの3DGS生成に適した画像生成指示を作成します．Hub LLMを割り当てるとText-to-Object／Sceneで既定有効になり，WebUI・APIで明示的に無効化できます．
 
 ## 何ができる？
 
@@ -42,7 +42,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.6 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.7 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -148,7 +148,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.6` |
+| 更新計画 | `bash manage.sh update server --target v0.7.7` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

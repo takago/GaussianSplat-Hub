@@ -142,11 +142,14 @@ class HubClient:
         # Do not expose provider endpoints or secret presence to the MCP client.
         roles=data['roles']
         return {'text_to_object':bool(roles.get('object_image')),'text_to_scene':bool(roles.get('scene_image')),'prompt_refinement':bool(roles.get('hub_llm'))}
-    def submit_pipeline(self,service_id,model,name,prompt,refine_prompt=False,gaussians=None):
+    def submit_pipeline(self,service_id,model,name,prompt,refine_prompt=None,gaussians=None):
         self.require_write()
         if model not in ('idol','unisharp'):raise HubError('Select Idol or UniSHARP.')
         if not isinstance(prompt,str) or not prompt.strip() or len(prompt.encode('utf-8'))>8192:raise HubError('Prompt must be nonblank and at most 8192 UTF-8 bytes.')
-        fields={'name':name_field(name),'service_id':uid(service_id),'model':model,'source_prompt':prompt,'refine_prompt':str(refine_prompt).lower()}
+        fields={'name':name_field(name),'service_id':uid(service_id),'model':model,'source_prompt':prompt}
+        if refine_prompt is not None:
+            if not isinstance(refine_prompt,bool):raise HubError('refine_prompt must be a boolean or omitted.')
+            fields['refine_prompt']=str(refine_prompt).lower()
         if gaussians is not None:
             if model!='idol':raise HubError('Gaussian count applies only to Idol.')
             fields['gaussians']=bounded(gaussians,32768,1048576,'gaussians')

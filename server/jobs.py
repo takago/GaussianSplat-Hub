@@ -526,7 +526,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
     @app.post('/v1/jobs',status_code=202,dependencies=[Depends(authorize)])
     def submit(name:str=Form(...,min_length=1,max_length=200),service_id:uuid.UUID=Form(...),image:UploadFile|None=File(None),
                gaussians:int=Form(262144),seed:int|None=Form(None),background:str=Form('auto'),margin:float=Form(.10),projection:str=Form('perspective'),
-               source_prompt:str|None=Form(None,max_length=8192),refine_prompt:bool=Form(False),
+               source_prompt:str|None=Form(None,max_length=8192),refine_prompt:bool|None=Form(None),
                prompt:str|None=Form(None,max_length=8192),quality:str|None=Form(None,max_length=16),
                style:str|None=Form(None,max_length=16),text:str|None=Form(None,max_length=64),
                center_text:str|None=Form(None,max_length=64),repeat:int|None=Form(None),model:str|None=Form(None,max_length=32),fields:set=Depends(job_fields)):
@@ -587,9 +587,9 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
                     if source_prompt is not None:
                         ai=assigned(c,'scene_image' if MODELS[selected]=='scene' else 'object_image')
                         if ai is None:raise HTTPException(503,'Configure the corresponding external image service first')
-                        if refine_prompt:
+                        if refine_prompt is not False:
                             llm=assigned(c,'hub_llm')
-                            if llm is None:raise HTTPException(503,'Configure Hub LLM first or disable prompt refinement')
+                            if refine_prompt is True and llm is None:raise HTTPException(503,'Configure Hub LLM first or disable prompt refinement')
                     now=time.time();work.rename(folder);moved=True
                     c.execute('INSERT INTO jobs (id,generator,name,params,status,phase,created,updated,service_id,ai_state,ai_service_id,ai_llm_id,source_prompt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',(id,selected,name,json.dumps(params),'queued','queued',now,now,str(service_id),'pending' if ai is not None else None,ai['id'] if ai is not None else None,llm['id'] if llm is not None else None,source_prompt));c.commit();moved=False;wake.set();ai_wake.set();return public(get(c,id))
         finally:

@@ -1,13 +1,13 @@
-# GaussianSplat-Hub v0.7.6
+# GaussianSplat-Hub v0.7.7
 
-TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. MCP uses the same verified HTTPS endpoint and API key (`GS_API_KEY`) as REST, with an explicit Host allowlist. For upgrades use the reviewed v0.7.6 manager and preserve the running configuration and signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
+TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. MCP uses the same verified HTTPS endpoint and API key (`GS_API_KEY`) as REST, with an explicit Host allowlist. For upgrades use the reviewed v0.7.7 manager and preserve the running configuration and signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
 **A self-hosted platform for generating, managing and delivering 3D Gaussian Splatting (3DGS) content.**
 Create 3D assets from images or text, browse them in a web viewer, and use them from XR applications or AI agents. Developed by Takago Laboratory, Kanazawa Institute of Technology. Formerly GaussianSplat-Server.
 
-**New in v0.7.6:** [Idol-oriented prompt refinement](docs/AI-SERVICES.md#idol-oriented-prompt-refinement-v076) adapts the image composition to the subject and intended reconstruction, using the existing opt-in Hub LLM setting.
+**New in v0.7.7:** [Idol-oriented prompt refinement](docs/AI-SERVICES.md#idol-oriented-prompt-refinement-v076) adapts the image composition to the subject and intended reconstruction. Refinement is automatic for text-to-object and text-to-scene when a Hub LLM is assigned; the WebUI and API support explicit opt-out.
 
 ## What can it do?
 
@@ -42,7 +42,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.6 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.7 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -149,7 +149,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.6` |
+| Plan an update | `bash manage.sh update server --target v0.7.7` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

@@ -71,7 +71,7 @@ GaussianArt v0.1.6 free and circle models publish SPZ or animated GLB to Objects
 
 ## External AI and text-to-3DGS (v0.7.0)
 
-See [AI service configuration and new form fields](AI-SERVICES.md#rest-and-mcp). The existing `/v1/jobs` accepts `source_prompt` instead of `image` for image generators; `refine_prompt` is optional. The previous wire contracts remain supported.
+See [AI service configuration and new form fields](AI-SERVICES.md#rest-and-mcp). The existing `/v1/jobs` accepts `source_prompt` instead of `image` for image generators; `refine_prompt` is optional: omitted means refine if the Hub LLM role is assigned, `true` requires an assigned LLM, and `false` bypasses it. The previous wire contracts remain supported.
 
 ### v0.7.2 discovery and name admission
 

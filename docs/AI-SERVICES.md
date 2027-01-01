@@ -75,7 +75,7 @@ New authenticated administration paths: `GET/POST /v1/ai-services`, `POST /v1/ai
 
 Both test endpoints accept `?mode=models` (default) or `?mode=inference` (one potentially billable request). The response includes `status`, `mode`, `elapsed_ms`, and `note`; model-list tests also return `model_listed`.
 
-Reuse `POST /v1/jobs` (form, 202), selecting an existing registered generator ID. For an image model, use `source_prompt` **instead of** `image`, and optional `refine_prompt=true`. Existing image upload and GaussianArt `prompt` fields remain unchanged. Text-to-Scene sets projection to panorama. Poll `GET /v1/jobs/{id}` until terminal, then fetch the signed catalogue result. `GET /v1/jobs/{id}/input-image` downloads the generated source image with the administrator key. `/docs` and `/openapi.json` describe the wire contract.
+Reuse `POST /v1/jobs` (form, 202), selecting an existing registered generator ID. For an image model, use `source_prompt` **instead of** `image`, and optional `refine_prompt` (omit: refine when a Hub LLM is assigned; `true`: require an assigned LLM; `false`: skip). Existing image upload and GaussianArt `prompt` fields remain unchanged. Text-to-Scene sets projection to panorama. Poll `GET /v1/jobs/{id}` until terminal, then fetch the signed catalogue result. `GET /v1/jobs/{id}/input-image` downloads the generated source image with the administrator key. `/docs` and `/openapi.json` describe the wire contract.
 
 ```bash
 # GS_API_KEY is the existing Hub administrator key; use a trusted connection.
@@ -108,7 +108,7 @@ When `refine_prompt=true` is requested, the assigned Hub LLM rewrites text-to-ob
 
 The LLM returns only the refined image prompt, which is sent to the configured image provider (e.g. Krea 2) and stored in `source.image_prompt`. The original prompt remains in `source.prompt`. The WebUI exposes both prompts and the generated input image. Compare both versions with the same Idol parameters and rendered Gaussian budget when evaluating results; no real Krea/Idol quality claim is made by the automated tests.
 
-Enable the existing Hub LLM checkbox in WebUI or send `refine_prompt=true` via REST or `generate_object_from_text` via MCP. Refinement remains opt-in, including for clients that explicitly send `false`; existing image uploads, panorama refinement, GaussianArt and the image-only playground are unchanged. Client applications must explicitly request refinement to use the new behavior. There is no additional provider call, schema migration, new setting or credential.
+Since v0.7.7, omission of `refine_prompt` in REST or MCP enables refinement automatically when the Hub LLM role is assigned, for both Idol and UniSHARP text pipelines. Explicit `false` bypasses refinement; explicit `true` requires an assigned LLM (503 otherwise). An assigned LLM failure fails the job rather than silently falling back. WebUI checkboxes are initially checked and allow opt-out. Existing image uploads, GaussianArt and the image-only playground are unchanged. The panorama instruction is unchanged. Older clients that explicitly send false remain opted out; update those clients to omit the field. No schema migration, new setting or credential is required. Automatic refinement adds an LLM request and may add latency or cost.
 
 ## Update and rollback
 

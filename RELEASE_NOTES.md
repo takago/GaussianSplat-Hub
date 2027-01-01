@@ -1,3 +1,14 @@
+# GaussianSplat-Hub v0.7.7
+
+Based on published v0.7.6.
+
+- Automatic prompt refinement for Idol and UniSHARP text-to-image-to-3DGS pipelines when the Hub LLM role is assigned.
+- REST/MCP omission selects the Hub default; explicit false bypasses refinement and true requires an assigned LLM.
+- Both WebUI forms default to refinement with explicit opt-out. Existing image uploads, GaussianArt and image-only tests are unchanged.
+- No data migration or generator upgrade. Automatic refinement may add latency and cost.
+
+---
+
 # GaussianSplat-Hub v0.7.6
 
 Based on published v0.7.5.

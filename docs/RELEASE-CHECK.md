@@ -73,7 +73,7 @@ This creates an ordinary GitHub release, not a prerelease. It verifies the prepa
 - Update the Hub image only; preserve generators, data and settings. Real image and 3DGS quality require separate testing.
 
 
-## v0.7.9-dev2 operational simplification
+## v0.7.9 operational simplification
 
 - Confirm normal startup ignores GS_ENABLE_MOCK, rejects fixture generators, and exposes only real generators to WebUI, REST and MCP. Isolated CPU tests still inject mock services directly.
 - Confirm /v1/info has no signing/kid fields, envelopes contain only manifest and SHA-256 is correct, and `/v1/signing-key` is absent. Test legacy unsigned catalogue and refusal of legacy signed records. Verify that the legacy column is removed, the normalized update fingerprint stays equal, and image-only rollback across this schema change is refused. Verify isolated backup restoration and updated DotNet clients before deployment.

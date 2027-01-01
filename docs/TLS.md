@@ -2,7 +2,7 @@
 
 The Hub does not issue, renew, or install certificates. Use the host/organization's existing PKI. TLS authenticates the live connection; SHA-256 checks asset integrity but alone does not authenticate the sender.
 
-## v0.7.9-dev2 migration note
+## v0.7.9 migration note
 
 Content signing is removed. Existing v0.7.8 catalogues must contain no non-null `jws` values before startup. Back up with the old manager and clear signatures explicitly under v0.7.8 before upgrading. The nullable legacy column and old backup verification remain temporarily for image rollback; no new keys are generated. `GS_SIGNING` is no longer a runtime setting. Older clients that require a signature or public key must be updated before deployment. Do not disable TLS validation as a substitute.
 

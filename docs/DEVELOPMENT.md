@@ -1,6 +1,6 @@
 # Development and verification
 
-- CPU catalogue: one Python process, SQLite, same-volume immutable asset publication, SHA-256 asset descriptors. v0.7.9-dev2 removes content signing and changes the delivery envelope. Model-format baseline: GaussianSplat-DotNet v0.1.9 (`71b23ba9daa619a4ec3ad81dfe4a404035fd4f1c`); Viewer target v0.2.2. DotNet client changes are required before production deployment.
+- CPU catalogue: one Python process, SQLite, same-volume immutable asset publication, SHA-256 asset descriptors. v0.7.9 removes content signing and changes the delivery envelope. Model-format baseline: GaussianSplat-DotNet v0.1.9 (`71b23ba9daa619a4ec3ad81dfe4a404035fd4f1c`); Viewer target v0.2.2. DotNet client changes are required before production deployment.
 - Official SPZ encoder pin: `467602e5fb483717f1b83a7cc3b63a11d1f1b6ab`. Bounded validation via system libzstd. Compatible SPZ/GLB stored byte-for-byte; PLY/SPLAT conversions are quantized and not lossless.
 - Optional generators: separate dependency environments, [Generator API v1](GENERATOR-API.md) over HTTP(S), durable local dispatch queue with stable UUIDs, temporary remote results, validated publication. Prior Pull protocol removed; legacy DB migration only. [Idol](IDOL.md) and [UniSHARP](UNISHARP.md) hold technical details and pinned upstream sources. Historical dev1–dev4 details remain in Git history.
 

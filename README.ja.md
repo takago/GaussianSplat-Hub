@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.9-dev2
+# GaussianSplat-Hub v0.7.9
 
-開発版v0.7.9-dev2：コンテンツ署名機能・公開鍵API・署名設定を廃止します．信頼済みHTTPS，APIキー認証，SHA-256・サイズ検証を利用します．旧署名付きカタログはv0.7.8でバックアップと署名解除を済ませてから移行します．旧署名列は起動時に削除します．旧版への復旧には更新前バックアップからの復元が必要です．管理ツールとクライアントの移行検証が完了するまでは本番導入しないでください．
+v0.7.9の変更：コンテンツ署名機能・公開鍵API・署名設定を廃止します．信頼済みHTTPS，APIキー認証，SHA-256・サイズ検証を利用します．旧署名付きカタログはv0.7.8でバックアップと署名解除を済ませてから移行します．旧署名列は起動時に削除します．旧版への復旧には更新前バックアップからの復元が必要です．管理ツールとクライアントの移行検証が完了するまでは本番導入しないでください．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -42,7 +42,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.9-dev2 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.9 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -148,7 +148,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.9-dev2` |
+| 更新計画 | `bash manage.sh update server --target v0.7.9` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

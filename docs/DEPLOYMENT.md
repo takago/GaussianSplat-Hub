@@ -1,6 +1,6 @@
 # GaussianSplat-Hub v0.7.1 — Docker deployment / 導入・運用
 
-This is a source-only distribution. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Generator API and model formats are unchanged. v0.7.9-dev2 removes content signatures from the REST API; client and maintenance migration must be verified before deployment. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
+This is a source-only distribution. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Generator API and model formats are unchanged. v0.7.9 removes content signatures from the REST API; client and maintenance migration must be verified before deployment. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 
 ## Requirements / 前提
 

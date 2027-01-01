@@ -79,6 +79,6 @@ See [AI service configuration and new form fields](AI-SERVICES.md#rest-and-mcp).
 - `POST /v1/jobs` returns 409 `Duplicate content name` if the normalized target name is occupied by a catalogue item or active generation of the same kind. Manual upload/edit also respect reservations. API names are not suffixed; WebUI optionally adds a local timestamp (default on). Automatic/text admission can return 502 with a redacted connection failure or 422 for an unadvertised model. Never blindly retry ambiguous job submissions.
 - Existing response fields, IDs, routes and job status remain. `available` no longer tracks freshness for automatically discovered models; use `connection` for that. DotNet v0.2.6 may continue to probe and require `online` before submitting.
 
-## TLS and asset integrity (v0.7.9-dev2)
+## TLS and asset integrity (v0.7.9)
 
 Content signing and the public-key API have been removed. Content envelopes contain only `manifest`. Always check identity, length, SHA-256 and supported structure over authenticated HTTPS. See [TLS](TLS.md).

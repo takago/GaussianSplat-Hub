@@ -189,9 +189,10 @@ def test_http_cancel(tmp_path,fixture):
 
 def test_restart_preserves_existing_content_services_and_queued(tmp_path):
     cfg=Config(tmp_path/'data',KEY,enable_mock=True);app=create_app(cfg);c=TestClient(app)
-    old=upload(c,spz_data()).json();sid=new_service(c).json()['id'];id=submit(c,sid).json()['id'];kid=c.get('/v1/info',headers=AUTH).json()['kid']
+    old=upload(c,spz_data()).json();sid=new_service(c).json()['id'];id=submit(c,sid).json()['id']
     c=TestClient(create_app(cfg));assert job(c,id)['status']=='queued';assert c.get('/v1/services',headers=AUTH).json()['items'][0]['id']==sid
-    assert c.get('/v1/info',headers=AUTH).json()['kid']==kid
+    info=c.get('/v1/info',headers=AUTH).json()
+    assert 'kid' not in info and 'signing' not in info
     assert c.get('/v1/objects/'+old['manifest']['id'],headers=AUTH).json()==old
 
 

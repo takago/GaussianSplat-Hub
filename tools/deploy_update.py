@@ -19,7 +19,7 @@ DB_PROBE = (Path(__file__).resolve().parents[1]/'server'/'ai_schema.py').read_te
 from pathlib import Path
 c=sqlite3.connect('file:/data/catalog.sqlite3?mode=ro',uri=True,timeout=10)
 c.execute('PRAGMA query_only=ON')
-c.execute('BEGIN')
+# The fingerprint takes its own consistent SQLite backup snapshot.
 active=c.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running') OR cleanup<>0").fetchone()[0]
 h=hashlib.sha256(normalized_db_hash(c,ignore_generator_registry=True,normalize_unsigned_legacy=True).encode())
 print(json.dumps({'active':active,'fingerprint':h.hexdigest()}))

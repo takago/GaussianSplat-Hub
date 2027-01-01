@@ -263,3 +263,32 @@ def test_art_update_uses_independent_rollback(monkeypatch):
         u.update(d,'gaussianart','v0.7.1',True,True,True)
     assert calls[-2:]==[('stop','gaussianart'),('switch','gaussianart',OLD)]
     assert u.recover_record(d,'gaussianart')['status']=='rolled-back'
+
+
+@pytest.mark.parametrize('legacy', [True, False])
+def test_actual_update_probe(tmp_path, legacy):
+    """Execute the same probe source sent to Docker, without Docker."""
+    import subprocess
+    import sys
+    db = tmp_path / 'catalog.sqlite3'
+    with sqlite3.connect(db) as c:
+        c.execute('CREATE TABLE jobs (id TEXT PRIMARY KEY, status TEXT, cleanup INTEGER)')
+        c.execute('CREATE TABLE contents (id TEXT PRIMARY KEY, manifest TEXT NOT NULL' + (', jws TEXT' if legacy else '') + ')')
+        c.execute("INSERT INTO contents (id,manifest) VALUES ('x','{}')")
+        c.execute("INSERT INTO jobs VALUES ('job','queued',0)")
+    probe = u.DB_PROBE.replace('file:/data/catalog.sqlite3?mode=ro', db.as_uri()+'?mode=ro')
+    assert probe != u.DB_PROBE
+    def run_probe():
+        result = subprocess.run([sys.executable, '-c', probe], check=True, capture_output=True, text=True, timeout=10)
+        return json.loads(result.stdout)
+    before = run_probe()
+    assert before['active'] == 1 and len(before['fingerprint']) == 64
+    with sqlite3.connect(db) as c:
+        c.execute("UPDATE jobs SET status='succeeded' WHERE id='job'")
+    idle = run_probe()
+    assert idle['active'] == 0 and idle['fingerprint'] != before['fingerprint']
+    if legacy:
+        with sqlite3.connect(db) as c:
+            c.execute('ALTER TABLE contents DROP COLUMN jws')
+        assert run_probe() == idle
+    assert run_probe() == idle

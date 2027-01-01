@@ -1,4 +1,6 @@
-# GaussianSplat-Hub v0.7.9
+# GaussianSplat-Hub v0.7.10
+
+v0.7.10 fixes the maintenance catalogue snapshot check and validates the release baseline during preparation. No API or schema changes from v0.7.9.
 
 New in v0.7.9: remove content signing, signing-key API and configuration. Delivery uses authenticated HTTPS and SHA-256/length validation. Existing unsigned catalogues remain readable; old signed catalogues must be backed up and explicitly cleared with v0.7.8 first. The old empty signature column is removed on startup; rolling back across this schema change requires restoring the verified pre-upgrade backup. Do not deploy to production until maintenance migration and client compatibility are verified.
 
@@ -42,7 +44,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.9 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.10 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -149,7 +151,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.9` |
+| Plan an update | `bash manage.sh update server --target v0.7.10` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

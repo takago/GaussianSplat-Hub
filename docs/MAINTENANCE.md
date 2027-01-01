@@ -102,3 +102,7 @@ v0.7.3からは既存の実効Compose設定を変更せず，v0.7.4の管理ソ�
 ## v0.7.9 catalogue migration
 
 Use v0.7.8 to back up and clear legacy signatures and remove the obsolete signing key before updating. Stop writes and finish all jobs. Use the v0.7.9 manager to compare the normalized catalogue before and after the update. The empty legacy column is dropped on startup; a nonempty column is rejected. Image-only rollback across this one-way migration is intentionally refused by the strict backup comparison. Restore the verified pre-update backup to an isolated volume and validate it before any manual recovery; never overwrite a live volume. Existing backups retain all archived files.
+
+## v0.7.10 maintenance fix
+
+The v0.7.9 manager starts an unnecessary transaction before the catalogue snapshot, causing update/rollback probes to fail. Use the v0.7.10 manager; no database or Compose changes are needed when upgrading from v0.7.9. Keep submissions paused and finish jobs as usual.

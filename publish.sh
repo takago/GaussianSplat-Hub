@@ -2,8 +2,9 @@
 # Publish a reviewed regular source release; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.7.9
-base=6a56f9ee8f807da2b4f22950c9c484e22b66f0b9
+tag=v0.7.10
+base_tag=v0.7.9
+base=62ae3e610af8ee144f996f40b185ce7a77e972d9
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}
 if [[ -z ${PYTHON:-} && -x .release-venv/bin/python ]]; then python=.release-venv/bin/python; fi
@@ -75,10 +76,14 @@ check_tree(){
   for x in rebase-apply rebase-merge MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do [[ ! -e $(git rev-parse --git-path "$x") ]] || fail 'Finish pending Git operation'; done
   "$python" tools/check-release.py tree
   "$python" tools/check-release.py version
-  # Verify published baseline before mutating remote refs, not during offline preparation.
+}
+check_baseline(){
+  [[ $(git rev-parse --verify "${base_tag}^{commit}") == "$base" ]] || fail "Unexpected or missing $base_tag tag"
+  git merge-base --is-ancestor "$base" "$head" || fail "HEAD does not descend from published $base_tag"
 }
 check_tree
 head=$(git rev-parse HEAD)
+check_baseline
 if [[ $mode == prepare ]]; then
   mkdir -p test-logs; rm -f "$state" "$state.tmp"
   stage(){
@@ -111,8 +116,7 @@ fi
 command -v gh >/dev/null || fail 'GitHub CLI required'
 check_remote
 [[ -z $remote_tag ]] || fail 'Release tag exists; inspect remote manually, no overwrite'
-[[ $(git rev-parse 'v0.7.8^{commit}') == "$base" ]] || fail 'Unexpected v0.7.8 tag'
-git merge-base --is-ancestor "$base" "$head" || fail 'HEAD does not descend from published v0.7.8'
+check_baseline
 git fetch --no-tags origin main
 [[ $(git rev-parse FETCH_HEAD) == "$remote_main" ]] || fail 'Remote changed during check; retry after review'
 git merge-base --is-ancestor "$remote_main" "$head" || fail 'Remote main has changes not included in HEAD; reconcile manually'

@@ -1,3 +1,14 @@
+# GaussianSplat-Hub v0.7.10
+
+Based on published v0.7.9.
+
+- Fix the maintenance database probe: do not begin a transaction before the SQLite snapshot. Preserve the active-job and fingerprint checks.
+- Exercise the actual probe against legacy and current catalogues in regression tests.
+- Check the release baseline tag and commit during preparation as well as publication.
+- No API, schema, Compose or generator changes relative to v0.7.9.
+
+---
+
 # GaussianSplat-Hub v0.7.9
 
 Based on published v0.7.8.

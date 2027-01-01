@@ -137,9 +137,13 @@ def live_process(tmp_path,kind,fixture=None,delay=0):
     tmp_path.mkdir(parents=True,exist_ok=True)
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
     base=f'http://127.0.0.1:{port}';env={**os.environ,'GS_API_KEY':KEY,'GS_GENERATOR_KEY':TOKEN,'GS_DATA_DIR':str(tmp_path/'data'),'GS_SIGNING':'1','GS_PUBLIC_READ':'0'}
-    if kind=='core':
-        code="from dataclasses import replace; from server.config import Config; from server.main import create_app; import uvicorn; uvicorn.run(create_app(replace(Config.env(),enable_mock=True)),host='127.0.0.1',port=int(__import__('sys').argv[1]))"
-        cmd=[sys.executable,'-c',code,str(port)]
+    if kind in ('core','core-no-mock'):
+        code="from dataclasses import replace; from server.config import Config; from server.main import create_app; import uvicorn; uvicorn.run(create_app(replace(Config.env(),enable_mock=__import__('sys').argv[2]=='core')),host='127.0.0.1',port=int(__import__('sys').argv[1]))"
+        cmd=[sys.executable,'-c',code,str(port),kind]
+    elif kind=='fixture-idol':
+        # Advertise the real wire model but use a fixture engine only in this test subprocess.
+        code="import os,sys,uvicorn; from pathlib import Path; from generators.api import create_app; from generators.idol.service import Engine; from types import SimpleNamespace; p=Path(sys.argv[1]); e=Engine('mock',p.parent,p); adapter=SimpleNamespace(generator='idol',generate=e.generate,idle=e.idle,close=e.close); uvicorn.run(create_app(adapter,os.environ['GS_GENERATOR_KEY']),host='127.0.0.1',port=int(sys.argv[2]))"
+        cmd=[sys.executable,'-c',code,str(fixture),str(port)]
     else:
         code="import os,sys,uvicorn; from pathlib import Path; from generators.api import create_app; from generators.idol.service import Engine; uvicorn.run(create_app(Engine(sys.argv[1],Path(sys.argv[2]).parent,Path(sys.argv[2]),mock_delay=float(sys.argv[4])),os.environ['GS_GENERATOR_KEY']),host='127.0.0.1',port=int(sys.argv[3]))"
         cmd=[sys.executable,'-c',code,kind,str(fixture),str(port),str(delay)]

@@ -18,9 +18,9 @@ from hub_mcp.client import HubClient,Settings
 
 def main():
     with tempfile.TemporaryDirectory(prefix='hub-examples-') as td:
-        root=Path(td);fixture=root/'fixture.spz';fixture.write_bytes(spz_data(n=25));image=root/'image.png';image.write_bytes(png())
-        with live_process(root/'generator','mock',fixture) as (url,_),live_process(root/'hub','core') as (base,c):
-            env={**os.environ,'GS_HUB_URL':base,'GS_API_KEY':KEY};sid=new_service(c,url).json()['id']
+        root=Path(td);fixture=root/'fixture.spz';fixture.write_bytes(spz_data(n=262144));image=root/'image.png';image.write_bytes(png())
+        with live_process(root/'generator','fixture-idol',fixture) as (url,_),live_process(root/'hub','core-no-mock') as (base,c):
+            env={**os.environ,'GS_HUB_URL':base,'GS_API_KEY':KEY};sid=new_service(c,url,model='idol').json()['id']
             e=upload(c,fixture.read_bytes()).json();id=e['manifest']['id']
             prefixes={
                 'Python':[sys.executable,'examples/python/hub.py'],
@@ -38,16 +38,16 @@ def main():
                 assert json.loads(run('generators'))['enabled']
                 if language!='C++':
                     dest=root/(language+'.spz');run('download','objects',id,dest);assert dest.read_bytes()==fixture.read_bytes()
-                j=json.loads(run('image',sid,'mock',language+' image',image));jid=j['id']
+                j=json.loads(run('image',sid,'idol',language+' image',image));jid=j['id']
                 assert json.loads(run('job',jid))['id']==jid
                 done=wait_for(lambda: j if (j:=job(c,jid))['status'] in ('completed','failed','cancelled') else None)
                 assert done['status']=='completed',done
                 print(language+': list/get/refresh/generators/image/job'+('/download' if language!='C++' else '')+' PASS',flush=True)
             client=HubClient(Settings(base,KEY,enable_generation=True))
             assert client.content('objects',id)['envelope']==e
-            client.refresh(sid);j=client.submit_image(sid,'mock','MCP adapter',base64.b64encode(image.read_bytes()).decode());jid=j['id']
+            client.refresh(sid);j=client.submit_image(sid,'idol','MCP adapter',base64.b64encode(image.read_bytes()).decode());jid=j['id']
             done=wait_for(lambda: j if (j:=client.job(jid))['status'] in ('completed','failed','cancelled') else None)
             assert done['status']=='completed',done
-            print('MCP REST adapter real HTTP + mock generator: PASS',flush=True)
+            print('MCP REST adapter real HTTP + test-only Idol fixture generator: PASS',flush=True)
 
 if __name__=='__main__':main()

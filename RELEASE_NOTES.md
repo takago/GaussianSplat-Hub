@@ -1,6 +1,11 @@
-# GaussianSplat-Hub v0.7.8-dev1
+# GaussianSplat-Hub v0.7.8
 
-Development on v0.7.7. Unsigned new content is the default; explicit signing remains available. Mock generation is restricted to tests; no production environment switch or generator CLI option. MCP only advertises real generators. HTTPS, API-key authentication, content validation and SHA-256 checks are unchanged. Existing catalogue data is not rewritten or deleted.
+Based on published v0.7.7.
+
+- New installations default to unsigned content (`GS_SIGNING=0`); explicit signing remains available. Existing installations must explicitly select `0` if previously configured to sign. Existing signed assets and keys are not rewritten or removed.
+- Retire runtime mock generation and its production startup/CLI switches. REST/MCP generator selection uses real model identifiers. CPU regression tests retain isolated fixture generators, including the Idol API contract test; these do not establish GPU inference quality.
+- Preserve trusted HTTPS, API-key authentication, SHA-256 and model-format validation, and the existing REST and MCP interfaces for supported generators.
+- Retain the existing release verification and deployment acceptance requirements. See [release checklist](docs/RELEASE-CHECK.md) and [TLS and signing](docs/TLS.md).
 
 ---
 

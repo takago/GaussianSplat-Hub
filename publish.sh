@@ -2,7 +2,7 @@
 # Publish a reviewed regular source release; never force-push or touch live data.
 set -Eeuo pipefail
 repo=takago/GaussianSplat-Hub
-tag=v0.7.8-dev1
+tag=v0.7.8
 base=9929a495e2ee85b3b98926ace14a937e2d6e351e
 state=test-logs/release-$tag.state
 python=${PYTHON:-python3}

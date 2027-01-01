@@ -73,7 +73,7 @@ This creates an ordinary GitHub release, not a prerelease. It verifies the prepa
 - Update the Hub image only; preserve generators, data and settings. Real image and 3DGS quality require separate testing.
 
 
-## v0.7.8-dev1 operational simplification
+## v0.7.8 operational simplification
 
 - Confirm normal startup ignores GS_ENABLE_MOCK, rejects fixture generators, and exposes only real generators to WebUI, REST and MCP. Isolated CPU tests still inject mock services directly.
 - Confirm /v1/info reports signing=false for a new default deployment, and uploaded/generated assets have signature=null with correct SHA-256. Existing .env files with GS_SIGNING=1 or auto must be set explicitly to 0 before recreating the Hub if unsigned operation is desired. Historical signed assets are not modified.

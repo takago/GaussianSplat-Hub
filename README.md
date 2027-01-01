@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.8-dev1
+# GaussianSplat-Hub v0.7.8
 
-Development: new content is unsigned by default (`GS_SIGNING=0`); use trusted HTTPS and SHA-256 verification. Mock generators are test-only and cannot be enabled through normal startup or the generator CLI. Existing keys and catalogue data are not deleted.
+New in v0.7.8: new content is unsigned by default (`GS_SIGNING=0`); use trusted HTTPS and SHA-256 verification. Mock generators are test-only and cannot be enabled through normal startup or the generator CLI. Existing keys and catalogue data are not deleted.
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -42,7 +42,7 @@ flowchart TD
 Install Git, Python 3.11+, Docker Engine and Docker Compose v2.24.4+ (or a compatible newer release). Run as a user authorized to use Docker.
 
 ```bash
-git clone --branch v0.7.7 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.8 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -149,7 +149,7 @@ After read tests, optionally change the mode to `generate`, or use `off` to disa
 | Logs | `bash manage.sh logs server` |
 | Stop / start | `bash manage.sh stop server` / `bash manage.sh start server` |
 | Check releases | `bash manage.sh check-update` |
-| Plan an update | `bash manage.sh update server --target v0.7.7` |
+| Plan an update | `bash manage.sh update server --target v0.7.8` |
 | Back up | `bash manage.sh backup server --ack-stop` |
 | Plan recovery | `bash manage.sh rollback server` |
 

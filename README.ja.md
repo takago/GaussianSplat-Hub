@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.8-dev1
+# GaussianSplat-Hub v0.7.8
 
-開発版：新規コンテンツは既定で未署名（`GS_SIGNING=0`）とし，信頼済みHTTPSとSHA-256検証を利用します．mock生成は自動テスト専用とし，通常起動・生成CLIから有効化できません．既存の鍵・作品データは削除しません．
+v0.7.8の変更：新規コンテンツは既定で未署名（`GS_SIGNING=0`）とし，信頼済みHTTPSとSHA-256検証を利用します．mock生成は自動テスト専用とし，通常起動・生成CLIから有効化できません．既存の鍵・作品データは削除しません．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -42,7 +42,7 @@ flowchart TD
 Linux，Git，Python 3.11以降，Docker Engine，Docker Compose v2.24.4以降（または互換の新しい版）を用意します．Dockerを実行できるユーザで以下を実行します．
 
 ```bash
-git clone --branch v0.7.7 https://github.com/takago/GaussianSplat-Hub.git
+git clone --branch v0.7.8 https://github.com/takago/GaussianSplat-Hub.git
 cd GaussianSplat-Hub
 bash setup.sh server --port 8000
 bash manage.sh status
@@ -148,7 +148,7 @@ python3 -m venv .mcp-venv
 | ログ | `bash manage.sh logs server` |
 | 停止・起動 | `bash manage.sh stop server` / `bash manage.sh start server` |
 | 更新確認 | `bash manage.sh check-update` |
-| 更新計画 | `bash manage.sh update server --target v0.7.7` |
+| 更新計画 | `bash manage.sh update server --target v0.7.8` |
 | バックアップ | `bash manage.sh backup server --ack-stop` |
 | 復旧計画 | `bash manage.sh rollback server` |
 

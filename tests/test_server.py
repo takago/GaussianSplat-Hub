@@ -74,11 +74,16 @@ def test_manifest_persistence_and_legacy_guard(tmp_path):
     assert c.get('/v1/signing-key',headers=AUTH).status_code==404
     assert not (tmp_path/'signing-key.pem').exists()
     c=TestClient(create_app(cfg));assert c.get('/v1/objects/'+e['manifest']['id'],headers=AUTH).json()==e
-    with sqlite3.connect(tmp_path/'catalog.sqlite3') as db:db.execute("UPDATE contents SET jws='legacy'")
+    with sqlite3.connect(tmp_path/'catalog.sqlite3') as db:
+        db.execute('ALTER TABLE contents ADD COLUMN jws TEXT')
+        db.execute("UPDATE contents SET jws='legacy'")
     with pytest.raises(RuntimeError,match='Legacy signed catalogue'):create_app(cfg)
     with sqlite3.connect(tmp_path/'catalog.sqlite3') as db:db.execute('UPDATE contents SET jws=NULL')
     c=TestClient(create_app(Config(tmp_path,KEY,public_read=True)));assert c.get('/v1/objects').status_code==200
     assert c.delete('/v1/objects/'+e['manifest']['id']).status_code==401
+    with sqlite3.connect(tmp_path/'catalog.sqlite3') as db:
+        assert 'jws' not in {r[1] for r in db.execute('PRAGMA table_info(contents)')}
+    assert c.get('/v1/objects/'+e['manifest']['id']).json()==e
 
 
 def test_limits(tmp_path):

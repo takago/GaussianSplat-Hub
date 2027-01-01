@@ -33,10 +33,10 @@ def create_app(config=None):
     def connect():
         con=sqlite3.connect(db,timeout=15);con.row_factory=sqlite3.Row;return con
     with closing(connect()) as c:
-        c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL, jws TEXT)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)')
-        # Keep nullable legacy column for image rollback; refuse silent downgrade.
-        if c.execute('SELECT 1 FROM contents WHERE jws IS NOT NULL LIMIT 1').fetchone():
-            raise RuntimeError('Legacy signed catalogue: back up and remove old signatures with v0.7.8 before upgrading')
+        c.execute('PRAGMA journal_mode=WAL');c.execute('CREATE TABLE IF NOT EXISTS contents (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, manifest TEXT NOT NULL)');c.execute('CREATE INDEX IF NOT EXISTS content_kind_created ON contents(kind,created,id)')
+        # One-way schema migration; signed catalogues must be cleaned using v0.7.8 first.
+        from .ai_schema import remove_legacy_signature_column
+        remove_legacy_signature_column(c)
         c.commit()
     app=FastAPI(title='GaussianSplat-Hub',version=__version__,docs_url='/docs',redoc_url=None);app.add_middleware(BodyLimit,limit=cfg.max_upload,api_key=cfg.api_key)
     @app.exception_handler(RequestValidationError)

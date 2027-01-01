@@ -50,7 +50,7 @@ Idol・UniSHARP を更新する場合だけ `server` を対象のサービス名
 1. Git の作業ツリー，タグ，管理対象コンテナの所有権，Compose の設定ハッシュ，ジョブ状態を検証します．ローカルタグ以外は公開リリースと `origin` のタグを照合します．`git pull` や `git reset` は使用しません．
 2. タグが指すコミットから `git archive` で一時ディレクトリにソースを展開し，別の候補イメージタグにビルドします．秘密情報やモデルキャッシュはビルドコンテキストに入れません．候補側の対象 Compose 定義が現在と異なるときは自動更新を拒否します．構成変更を伴う更新は別途移行計画が必要です．
 3. 稼働中の旧イメージに保持用タグを付け，設定と実際のコンテナの同一性を再確認します．Hub のみ停止してカタログ全体と設定をバックアップします．生成サービスの場合は設定だけをバックアップし，Hub を停止しません．
-4. `.hub/update-SERVICE.json` に復旧情報を記録し，`.hub/image-SERVICE.json` に対象イメージを固定します．対象サービスだけ `up --no-deps --no-build --pull never` で再作成します．元のマウント・公開ポート・ネットワークが一致すること，認証付き API が起動することを確認します．HubではWebUI・Viewerの静的ファイル・OpenAPI・有効時のMCP初期化も確認します．Hub はカタログ DB・署名鍵の論理フィンガープリントも比較します．
+4. `.hub/update-SERVICE.json` に復旧情報を記録し，`.hub/image-SERVICE.json` に対象イメージを固定します．対象サービスだけ `up --no-deps --no-build --pull never` で再作成します．元のマウント・公開ポート・ネットワークが一致すること，認証付き API が起動することを確認します．HubではWebUI・Viewerの静的ファイル・OpenAPI・有効時のMCP初期化も確認します．Hub はカタログ DBの論理フィンガープリントも比較します．
 5. 失敗時は旧イメージへの復帰を試みます．Hub のデータがバックアップと厳密に一致しない場合は自動復旧を拒否し，停止状態とバックアップを維持します．成功後も旧イメージは削除しません．
 
 `update` は管理用 Git HEAD や他のサービスの Compose 定義を変更しません．`image-SERVICE.json` があるサービスの再作成では固定済みイメージを使用し，イメージがない場合は pull しません．手動の `docker compose` はこの追加ファイルを自動で読まないため，管理対象環境では `manage.sh` を利用してください．コンテナをアンインストールしても，保持用イメージと復旧情報は残ります．再導入前には内容をレビューしてください．
@@ -98,3 +98,7 @@ v0.7.3からは既存の実効Compose設定を変更せず，v0.7.4の管理ソ�
 ## v0.7.3 TLS / 鍵管理
 
 既存v0.7.2の署名設定と実効Compose設定を維持したまま更新し，その後で必要に応じてCAオーバーレイを適用し，Caddy等で外部TLS終端を設定してください．管理スクリプトは新設されたTLS設定を含むSQLite移行を正規化します．詳細は[TLS移行手順](TLS.md)を参照してください．外部PKIのファイル自体はHubのバックアップ対象ではありません．
+
+## v0.7.9 catalogue migration
+
+Use v0.7.8 to back up and clear legacy signatures and remove the obsolete signing key before updating. Stop writes and finish all jobs. Use the v0.7.9 manager to compare the normalized catalogue before and after the update. The empty legacy column is dropped on startup; a nonempty column is rejected. Image-only rollback across this one-way migration is intentionally refused by the strict backup comparison. Restore the verified pre-update backup to an isolated volume and validate it before any manual recovery; never overwrite a live volume. Existing backups retain all archived files.

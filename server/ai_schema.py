@@ -41,11 +41,21 @@ def upgrade_generator_registry(c):
         checked_at REAL NOT NULL, last_error TEXT)''')
 
 
-def normalized_db_hash(c, *, ignore_generator_registry=False):
+def remove_legacy_signature_column(c):
+    if 'jws' not in {r[1] for r in c.execute('PRAGMA table_info(contents)')}:
+        return
+    if c.execute('SELECT 1 FROM contents WHERE jws IS NOT NULL LIMIT 1').fetchone():
+        raise RuntimeError('Legacy signed catalogue: back up and remove old signatures with v0.7.8 before upgrading')
+    c.execute('ALTER TABLE contents DROP COLUMN jws')
+
+
+def normalized_db_hash(c, *, ignore_generator_registry=False, normalize_unsigned_legacy=False):
     # Backup API takes a consistent snapshot including WAL, without writing the
     # source. Upgrade only the copy; old job rows acquire NULL new fields.
     with closing(sqlite3.connect(':memory:')) as snapshot:
         c.backup(snapshot)
+        if normalize_unsigned_legacy:
+            remove_legacy_signature_column(snapshot)
         upgrade(snapshot)
         upgrade_generator_registry(snapshot)
         if ignore_generator_registry:

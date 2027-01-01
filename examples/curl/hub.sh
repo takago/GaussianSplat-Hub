@@ -18,7 +18,7 @@ case "${1:-}" in
   text) uid "$2"; [[ "$5" == prompt || "$5" == text ]]; request --data-urlencode "service_id=$2" --data-urlencode "model=$3" --data-urlencode "name=$4" --data-urlencode "${5:-prompt}=$6" "$base/v1/jobs";;
   image) uid "$2"; [[ -f "$5" && "$5" != *";"* && "$5" != *","* ]]; request --form-string "service_id=$2" --form-string "model=$3" --form-string "name=$4" -F "image=@$5" "$base/v1/jobs";;
   download)
-    # Requires jq. Compare identity and hash before promoting a file. JWS not checked here.
+    # Requires jq. Compare identity and hash before promoting a file.
     kind "$2"; uid "$3"; dest=$4; tmp=$(mktemp -- "${dest}.part.XXXXXXXX"); trap 'rm -f -- "$tmp"' EXIT
     manifest=$(request "$base/v1/$2/$3")
     jq -e --arg id "$3" --arg kind "${2%s}" '.manifest.id == $id and .manifest.kind == $kind' <<< "$manifest" >/dev/null
@@ -27,6 +27,6 @@ case "${1:-}" in
     request --max-filesize "$size" -o "$tmp" "$base/v1/$2/$3/content"
     [[ $(stat -c %s "$tmp") == "$size" && $(sha256sum "$tmp" | cut -d' ' -f1) == "$digest" ]]
     ln -T -- "$tmp" "$dest"  # refuse overwriting
-    printf 'Verified SHA-256 and size (not JWS): %s\n' "$dest";;
+    printf 'Verified SHA-256 and size: %s\n' "$dest";;
   *) echo 'Usage: hub.sh info|services|generators|list KIND [QUERY]|get KIND ID|refresh ID|job ID|text SERVICE MODEL NAME prompt|text VALUE|image SERVICE MODEL NAME FILE|download KIND ID DEST' >&2; exit 2;;
 esac

@@ -1,6 +1,6 @@
 """Independent, optional Generator API v1 server (one model, one process).
 
-No catalogue credentials or signing key. Bounded ephemeral jobs, one GPU job
+No catalogue credentials. Bounded ephemeral jobs, one GPU job
 at a time; the content server is responsible for durable registration.
 """
 from contextlib import asynccontextmanager

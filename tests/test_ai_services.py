@@ -452,3 +452,27 @@ def test_probe_and_job_both_reject_invalid_provider_image(core, monkeypatch, kin
     jid = submit(c, sid).json()['id']
     app.state.prepare_image_once()
     assert job(c, jid)['status'] == 'failed'
+
+
+def test_signature_column_migration_fingerprint_and_rollback(tmp_path):
+    from server.ai_schema import remove_legacy_signature_column
+    from tools.deploy_backup import same_catalogue
+    root=tmp_path/'data';root.mkdir();db=root/'catalog.sqlite3'
+    with sqlite3.connect(db) as c:
+        c.execute('CREATE TABLE jobs (id TEXT PRIMARY KEY)')
+        c.execute('CREATE TABLE contents (id TEXT PRIMARY KEY, manifest TEXT NOT NULL, jws TEXT)')
+        upgrade(c)
+        before=normalized_db_hash(c,normalize_unsigned_legacy=True)
+    def archive(name):
+        dest=tmp_path/name
+        with tarfile.open(dest,'w:gz') as t:t.add(root,arcname='.')
+        return dest
+    old=archive('old.tar.gz')
+    with sqlite3.connect(db) as c:
+        remove_legacy_signature_column(c)
+        assert normalized_db_hash(c,normalize_unsigned_legacy=True)==before
+        assert 'jws' not in {r[1] for r in c.execute('PRAGMA table_info(contents)')}
+    assert not same_catalogue(old,archive('new.tar.gz'))
+    with sqlite3.connect(db) as c:
+        c.execute("INSERT INTO ai_roles VALUES ('hub_llm','x')")
+        assert normalized_db_hash(c,normalize_unsigned_legacy=True)!=before

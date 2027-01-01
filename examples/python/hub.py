@@ -61,7 +61,7 @@ class Example:
         body,ctype=multipart(fields,image)
         return self.json('/v1/jobs',body,ctype)
     def download(self,kind,id,dest):
-        # This example verifies bytes against the retrieved manifest, not JWS trust.
+        # This example verifies bytes against the retrieved manifest.
         path=resource(kind,id);envelope=self.json(path);m=envelope['manifest']
         if m['id']!=str(uuid.UUID(id)) or m['kind']!=kind[:-1]:raise ValueError('Manifest identity mismatch')
         desc=m['files']['content'];n=desc['bytes'];digest=desc['sha256']

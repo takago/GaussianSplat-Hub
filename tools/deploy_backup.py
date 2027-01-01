@@ -64,10 +64,9 @@ def verify_data(path):
         with closing(sqlite3.connect(root/'catalog.sqlite3')) as c:
             if c.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:raise ValueError('SQLite integrity check failed')
             count=0
-            for id,raw,jws in c.execute('SELECT id,manifest,jws FROM contents'):
+            for id,raw in c.execute('SELECT id,manifest FROM contents'):
                 m=json.loads(raw);count+=1
                 if m['id']!=id:raise ValueError('Manifest identity mismatch')
-                if jws is not None and 'signing-key.pem' not in entries:raise ValueError('Signing key missing')
                 for role,desc in m['files'].items():
                     base='contents/'+id+'/'
                     candidates=[base+desc['filename']]

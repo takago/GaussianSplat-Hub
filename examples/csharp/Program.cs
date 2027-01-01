@@ -47,7 +47,7 @@ try {
                 using var stream=await r.Content.ReadAsStreamAsync(timeout.Token);using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);long count=0;
                 using(var file=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write)){var buffer=new byte[1024*1024];int n;while((n=await stream.ReadAsync(buffer,timeout.Token))>0){count+=n;if(count>size)throw new Exception("Oversize asset");hash.AppendData(buffer,0,n);await file.WriteAsync(buffer.AsMemory(0,n),timeout.Token);}}
                 if(count!=size || !string.Equals(Convert.ToHexString(hash.GetHashAndReset()),expected,StringComparison.OrdinalIgnoreCase))throw new Exception("Asset hash/size mismatch");
-                File.Move(tmp,dest,overwrite:false); Console.WriteLine("Verified SHA-256 and length (not JWS): "+dest); return 0;
+                File.Move(tmp,dest,overwrite:false); Console.WriteLine("Verified SHA-256 and length: "+dest); return 0;
             }finally{File.Delete(tmp);}
         }
         default: throw new ArgumentException("See examples/README.md");

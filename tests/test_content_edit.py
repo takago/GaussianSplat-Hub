@@ -118,7 +118,7 @@ def test_legacy_duplicates_not_destroyed(tmp_path):
         # Simulate an old DB which predates the uniqueness rule.
         n['name']='A'
         with sqlite3.connect(tmp_path/'catalog.sqlite3') as db:
-            db.execute('UPDATE contents SET name=?,manifest=?,jws=NULL WHERE id=?',('A',json.dumps(n),n['id']))
+            db.execute('UPDATE contents SET name=?,manifest=? WHERE id=?',('A',json.dumps(n),n['id']))
         assert c.get('/v1/objects',headers=AUTH).json()['total']==2
         assert upload(c,'a').status_code==409
         assert manifest(edit(c,n,description='legacy'))['revision']==2

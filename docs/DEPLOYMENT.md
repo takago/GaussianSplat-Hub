@@ -1,6 +1,6 @@
 # GaussianSplat-Hub v0.7.1 — Docker deployment / 導入・運用
 
-This is a source-only distribution. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Generator API and model formats are unchanged. v0.7.9-dev1 removes content signatures from the REST API; client and maintenance migration must be verified before deployment. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
+This is a source-only distribution. Formerly GaussianSplat-Server. The GitHub rename is not performed by the installer. Generator API and model formats are unchanged. v0.7.9-dev2 removes content signatures from the REST API; client and maintenance migration must be verified before deployment. The original Compose files and native deployment remain supported. The setup/management scripts are operator helpers, not a network service; they never expose a Docker socket to Hub or a generator.
 
 ## Requirements / 前提
 
@@ -69,7 +69,7 @@ bash manage.sh hide idol --ack-stop
 
 ## Existing data / 既存データ
 
-Before migrating, stop submissions, finish/cancel active jobs and wait for remote cleanup. Back up the native data directory or existing volume, API key env and signing identity together. Native Server stays supported; `data/` is NOT copied into Docker and setup refuses nonempty local `data/` for new catalogues. Data in other checkouts or custom `GS_DATA_DIR` cannot be detected. Do not switch your production client to a new empty Docker catalogue unintentionally. Native-to-Docker migration and backup restoration remain manual, requiring explicit review and verification.
+Before migrating, stop submissions, finish/cancel active jobs and wait for remote cleanup. Back up the native data directory or existing volume, API key env together. Native Server stays supported; `data/` is NOT copied into Docker and setup refuses nonempty local `data/` for new catalogues. Data in other checkouts or custom `GS_DATA_DIR` cannot be detected. Do not switch your production client to a new empty Docker catalogue unintentionally. Native-to-Docker migration and backup restoration remain manual, requiring explicit review and verification.
 
 Fresh catalogue Compose project is `gaussiansplat-server` (old identity intentional); volume `gaussiansplat-server_gs_data`. For an existing labelled volume, inspect `docker volume ls --filter label=com.docker.compose.volume=gs_data` and use the actual old project name, with its original `.env`: `bash setup.sh server --server-project OLD_PROJECT`. The CLI records that choice in `.hub/server-project`; changing it is refused. If multiple catalogues exist, choose explicitly. This does not recreate an existing container or change the volume. For image-only upgrades of existing managed containers, see [maintenance](MAINTENANCE.md). Compose recipe changes still require manual migration. An old running service at a conflicting port is not stopped automatically. Do not rename volumes or Compose projects merely because the product brand changed. Generator projects retain existing names (`gaussiansplat-idol`, `gaussiansplat-unisharp`); Art managed here uses `gaussiansplat-gaussianart`.
 
@@ -101,7 +101,7 @@ Backups are private under `.hub/backups/` and contain secrets. See [backup and r
 
 ## Scope / 今後の開発
 
-Test Server Docker including persistence and restore, Idol/UniSHARP GPU inference, Art setup and same-host/remote registration on real hosts. MCP is an opt-in Hub interface; see [MCP setup](MCP.md). Keep REST language-neutral and provide examples rather than a dedicated C# SDK. Keep independent generator APIs, open formats, documented algorithms and permissive core license. See [CITATION.cff](../CITATION.cff) for research attribution; upstream licenses and citations remain separate. The dedicated content CLI was removed; the REST API and offline signature verification utility remain. No generation algorithm changes.
+Test Server Docker including persistence and restore, Idol/UniSHARP GPU inference, Art setup and same-host/remote registration on real hosts. MCP is an opt-in Hub interface; see [MCP setup](MCP.md). Keep REST language-neutral and provide examples rather than a dedicated C# SDK. Keep independent generator APIs, open formats, documented algorithms and permissive core license. See [CITATION.cff](../CITATION.cff) for research attribution; upstream licenses and citations remain separate. The dedicated content CLI was removed; the REST API and offline integrity verification utility remain. No generation algorithm changes.
 
 ## Uninstall / アンインストール
 
@@ -123,9 +123,9 @@ bash manage.sh uninstall all --purge-data --dry-run
 bash manage.sh uninstall all --purge-data --ack-stop
 ```
 
-This can delete the catalogue, SQLite database, signing identity, and cached Idol/UniSHARP models. Back up first. Only known labelled volumes of the selected projects are eligible; volumes still referenced by containers are retained. Host `.env*`, `.hub` settings/backups, upstream checkout and host-mounted UniSHARP checkpoint are deliberately retained even in purge mode. This is a Docker-resource cleanup, not deletion of all files or arbitrary images on the host. If using the same project name from multiple checkouts, the command targets that shared project, not a historical checkout version.
+This can delete the catalogue, SQLite database, and cached Idol/UniSHARP models. Back up first. Only known labelled volumes of the selected projects are eligible; volumes still referenced by containers are retained. Host `.env*`, `.hub` settings/backups, upstream checkout and host-mounted UniSHARP checkpoint are deliberately retained even in purge mode. This is a Docker-resource cleanup, not deletion of all files or arbitrary images on the host. If using the same project name from multiple checkouts, the command targets that shared project, not a historical checkout version.
 
-日本語：`--dry-run` で削除対象を確認し，`--ack-stop` で停止・削除を明示します．既定では作品・署名鍵・モデルの永続ボリュームを保持します．`--purge-data` を追加した場合のみ対象の永続ボリュームも削除します．ホストの設定・バックアップ・チェックポイントは削除しません．同一プロジェクト名を共有する別ディレクトリの環境も対象となるため，実行前に一覧を確認してください．
+日本語：`--dry-run` で削除対象を確認し，`--ack-stop` で停止・削除を明示します．既定では作品・モデルの永続ボリュームを保持します．`--purge-data` を追加した場合のみ対象の永続ボリュームも削除します．ホストの設定・バックアップ・チェックポイントは削除しません．同一プロジェクト名を共有する別ディレクトリの環境も対象となるため，実行前に一覧を確認してください．
 
 ## SPZ linker error / SPZリンクエラー
 

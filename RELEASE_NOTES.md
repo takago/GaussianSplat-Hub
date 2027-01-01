@@ -1,11 +1,11 @@
-# GaussianSplat-Hub v0.7.9-dev1
+# GaussianSplat-Hub v0.7.9-dev2
 
 Based on published v0.7.8. Development only.
 
 - Remove runtime content signing, key generation, public-key API, REST/MCP signature fields and signing controls.
 - Preserve manifest identity, assets, revision, SHA-256, size checks, TLS and API authentication.
-- Temporarily retain nullable legacy catalogue column and maintenance verification for rollback. Refuse startup on legacy signed records; clear them explicitly with v0.7.8 after backup.
-- DotNet client update, final schema/maintenance cleanup and deployment acceptance remain pending.
+- Remove the empty legacy catalogue column on startup. Refuse legacy signed records; clear them explicitly with v0.7.8 after backup. Compare normalized catalogue fingerprints for update, but refuse image-only rollback across the schema change.
+- DotNet client update and real deployment acceptance remain pending. Cryptography remains a test dependency for TLS fixtures.
 
 ---
 

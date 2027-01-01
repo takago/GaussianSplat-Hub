@@ -19,7 +19,7 @@ async function download(k,u,dest){
   const r=await request(path+'/content');
   if((r.headers.get('content-encoding')||'identity')!=='identity'||r.headers.get('content-length')!==String(d.bytes))throw Error('Invalid asset headers');
   const tmp=dest+'.part-'+randomUUID();let f, n=0;const hash=createHash('sha256');
-  try {f=await open(tmp,'wx',0o600);for await(const chunk of r.body){n+=chunk.length;if(n>d.bytes)throw Error('Oversize asset');hash.update(chunk);await f.writeFile(chunk);}await f.close();f=null;if(n!==d.bytes||hash.digest('hex')!==d.sha256)throw Error('Hash mismatch');await link(tmp,dest);return {path:dest,bytes:n,signature_verified:false};}
+  try {f=await open(tmp,'wx',0o600);for await(const chunk of r.body){n+=chunk.length;if(n>d.bytes)throw Error('Oversize asset');hash.update(chunk);await f.writeFile(chunk);}await f.close();f=null;if(n!==d.bytes||hash.digest('hex')!==d.sha256)throw Error('Hash mismatch');await link(tmp,dest);return {path:dest,bytes:n};}
   finally {if(f)await f.close();await unlink(tmp).catch(()=>{});}
 }
 async function main([cmd,...a]){

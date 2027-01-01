@@ -68,8 +68,8 @@ def make_catalogue(tmp):
     asset=b'asset';(data/'contents/x/model.spz').write_bytes(asset)
     desc={'filename':'model.spz','bytes':len(asset),'sha256':hashlib.sha256(asset).hexdigest()}
     with sqlite3.connect(data/'catalog.sqlite3') as c:
-        c.execute('CREATE TABLE contents(id,manifest,jws)')
-        c.execute('INSERT INTO contents VALUES (?,?,?)',('x',json.dumps({'id':'x','files':{'content':desc}}),None))
+        c.execute('CREATE TABLE contents(id,manifest)')
+        c.execute('INSERT INTO contents VALUES (?,?)',('x',json.dumps({'id':'x','files':{'content':desc}})))
     return data
 
 

@@ -80,7 +80,7 @@ def uninstall(d, names, *, purge=False, dry_run=False, ack=False):
     print('Preserved: host .env / .hub settings, backups, upstream checkout and bind-mounted checkpoints.')
     print('Catalogue registrations are not changed; removed generators appear offline until reinstalled or removed in WebUI.')
     if not purge:print('Named data/model volumes are preserved.')
-    else:print('WARNING: listed volumes contain irreplaceable catalogue data/signing keys or model caches; deletion is permanent.')
+    else:print('WARNING: listed volumes contain irreplaceable catalogue data or model caches; deletion is permanent.')
     if dry_run or not any(plan.values()):return
     d.confirm(ack,'Uninstall listed Docker resources? Active jobs may be interrupted. Continue?')
     # No force, no global prune, no -v on container removal. Docker refuses

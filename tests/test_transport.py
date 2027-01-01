@@ -105,7 +105,8 @@ def test_default_unsigned_spz_glb_hash_and_legacy_signed(tmp_path,monkeypatch):
     assert c.post('/v1/objects',headers=AUTH,data={'name':'bad'},files={'model':('bad.spz',b'bad')}).status_code==422
     monkeypatch.setenv('GS_DATA_DIR',str(tmp_path/'old'));monkeypatch.setenv('GS_SIGNING','1')
     c=TestClient(create_app());e=upload(c,spz_data()).json();key=c.get('/v1/signing-key',headers=AUTH).json();verify(e,key['public_key_pem'])
-    monkeypatch.delenv('GS_SIGNING');c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is True
+    monkeypatch.delenv('GS_SIGNING');c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
+    monkeypatch.setenv('GS_SIGNING','auto');c=TestClient(create_app());assert c.get('/v1/info',headers=AUTH).json()['signing'] is True
     assert c.get('/v1/signing-key',headers=AUTH).json()==key
     monkeypatch.setenv('GS_SIGNING','0');c=TestClient(create_app());assert not c.get('/v1/info',headers=AUTH).json()['signing']
     assert c.get('/v1/signing-key',headers=AUTH).json()==key

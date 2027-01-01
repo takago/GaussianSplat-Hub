@@ -5,9 +5,8 @@ services:
       - "${GS_BIND:-127.0.0.1}:${GS_PORT:-8000}:8000"
     environment:
       GS_API_KEY: ${GS_API_KEY:?Generate GS_API_KEY using tools/init-env.sh}
-      GS_SIGNING: ${GS_SIGNING:-auto}
+      GS_SIGNING: ${GS_SIGNING:-0}
       GS_PUBLIC_READ: ${GS_PUBLIC_READ:-0}
-      GS_ENABLE_MOCK: ${GS_ENABLE_MOCK:-0}
     volumes:
       - gs_data:/data
     restart: unless-stopped

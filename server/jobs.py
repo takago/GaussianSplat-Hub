@@ -159,6 +159,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
             rows=c.execute('SELECT * FROM generation_services ORDER BY id').fetchall()
         for s in rows:
             if stop.is_set():break
+            if s['model'] in MOCKS and not cfg.enable_mock:continue
             if registry.due(s):registry.refresh(s)
     app.state.refresh_registry_once=refresh_registry_once
     def finish_error(id,code):
@@ -474,6 +475,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         try:
             with closing(connect()) as c:
                 c.execute('BEGIN IMMEDIATE');old=get_service(c,id)
+                if old['model'] in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock generation is test-only; remove registration')
                 if c.execute("SELECT 1 FROM jobs WHERE service_id=? AND (status IN ('queued','running') OR cleanup=1)",(str(id),)).fetchone():raise HTTPException(409,'Finish active jobs and remote cleanup before editing')
                 try:
                     url=validate_origin(req.url,req.allow_http)
@@ -494,6 +496,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
     @app.post('/v1/services/{id}/test',dependencies=[Depends(authorize)])
     def test_service(id:uuid.UUID):
         with closing(connect()) as c:s=get_service(c,id)
+        if s['model'] in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock generation is test-only; remove registration')
         registry.refresh(s,force=True)
         with closing(connect()) as c:return service_public(get_service(c,id))
     @app.delete('/v1/services/{id}',dependencies=[Depends(authorize)])
@@ -538,6 +541,7 @@ def install_jobs(app,cfg,connect,authorize,import_lock,stage,copy_upload,thumbna
         else:
             if model is not None and model!=s['model']:raise HTTPException(422,'Wrong model for service')
             selected=s['model']
+        if selected in MOCKS and not cfg.enable_mock:raise HTTPException(422,'Mock generation is test-only')
         # Fast rejection before any discovery or paid/GPU work; repeated under
         # the final write transaction to reserve the name without a race.
         with closing(connect()) as c:ensure_unique(c,MODELS[selected]+'s',generated_name(selected,name))

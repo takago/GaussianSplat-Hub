@@ -59,6 +59,24 @@ def test_disabled_and_separate_credentials(tmp_path):
     assert c.post('/internal/worker/claim',headers=AUTH,json={'generator':'idol'}).status_code==404
     assert upload(c,spz_data()).status_code==201
 
+def test_production_mock_disabled_even_with_old_environment(tmp_path,monkeypatch):
+    monkeypatch.setenv('GS_API_KEY',KEY)
+    monkeypatch.setenv('GS_DATA_DIR',str(tmp_path/'data'))
+    monkeypatch.setenv('GS_ENABLE_MOCK','1')
+    monkeypatch.delenv('GS_SIGNING',raising=False)
+    assert not Config.env().enable_mock and Config.env().signing is False
+    c=TestClient(create_app())
+    assert c.get('/v1/info',headers=AUTH).json()['signing'] is False
+    for model in ('mock','mock-scene'):
+        assert new_service(c,model=model).status_code==422
+    assert c.get('/v1/generators',headers=AUTH).json()=={'enabled':False,'items':[]}
+    from argparse import ArgumentParser
+    from generators.api import add_args
+    parser=ArgumentParser();add_args(parser)
+    for model in ('mock','mock-scene'):
+        with pytest.raises(SystemExit):parser.parse_args(['--generator',model])
+
+
 @pytest.mark.parametrize('url',['http://example.com','https://user:pass@example.com','https://example.com/path','file:///tmp/test','https://example.com?secret=x','https://example.com/#x','https://example.com:99999','https://example.com\\@localhost'])
 def test_url_policy(url):
     with pytest.raises(ValueError):validate_origin(url)
@@ -118,9 +136,13 @@ def test_generator_cancel(fixture,tmp_path):
 def live_process(tmp_path,kind,fixture=None,delay=0):
     tmp_path.mkdir(parents=True,exist_ok=True)
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
-    base=f'http://127.0.0.1:{port}';env={**os.environ,'GS_API_KEY':KEY,'GS_GENERATOR_KEY':TOKEN,'GS_ENABLE_MOCK':'1','GS_DATA_DIR':str(tmp_path/'data'),'GS_SIGNING':'1','GS_PUBLIC_READ':'0'}
-    if kind=='core':cmd=[sys.executable,'-m','uvicorn','server.main:create_app','--factory','--host','127.0.0.1','--port',str(port),'--workers','1']
-    else:cmd=[sys.executable,'-m','generators.idol.worker','serve','--generator',kind,'--fixture',str(fixture),'--port',str(port),'--mock-delay',str(delay)]
+    base=f'http://127.0.0.1:{port}';env={**os.environ,'GS_API_KEY':KEY,'GS_GENERATOR_KEY':TOKEN,'GS_DATA_DIR':str(tmp_path/'data'),'GS_SIGNING':'1','GS_PUBLIC_READ':'0'}
+    if kind=='core':
+        code="from dataclasses import replace; from server.config import Config; from server.main import create_app; import uvicorn; uvicorn.run(create_app(replace(Config.env(),enable_mock=True)),host='127.0.0.1',port=int(__import__('sys').argv[1]))"
+        cmd=[sys.executable,'-c',code,str(port)]
+    else:
+        code="import os,sys,uvicorn; from pathlib import Path; from generators.api import create_app; from generators.idol.service import Engine; uvicorn.run(create_app(Engine(sys.argv[1],Path(sys.argv[2]).parent,Path(sys.argv[2]),mock_delay=float(sys.argv[4])),os.environ['GS_GENERATOR_KEY']),host='127.0.0.1',port=int(sys.argv[3]))"
+        cmd=[sys.executable,'-c',code,kind,str(fixture),str(port),str(delay)]
     with (tmp_path/'process.log').open('w') as log:
         p=subprocess.Popen(cmd,env=env,stdout=log,stderr=log)
         try:

@@ -187,18 +187,18 @@ def create_app(engine,token,*,timeout=1800,ttl=3600,root=None):
 
 
 def add_args(p):
-    p.add_argument('--generator',choices=tuple(MODELS),default='idol');p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=None)
-    p.add_argument('--fixture',type=Path);p.add_argument('--idle-seconds',type=int,default=300);p.add_argument('--mock-delay',type=float,default=0)
+    p.add_argument('--generator',choices=('idol','unisharp'),default='idol');p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=None)
+    p.add_argument('--idle-seconds',type=int,default=300)
     p.add_argument('--unisharp-root',type=Path);p.add_argument('--checkpoint',type=Path);p.add_argument('--accept-unisharp-noncommercial',action='store_true')
 
 
 def run_args(args):
-    if not 0<=args.idle_seconds<=86400 or not 0<=args.mock_delay<=300:raise ValueError('Invalid generator timings')
+    if not 0<=args.idle_seconds<=86400:raise ValueError('Invalid generator timings')
     logging.basicConfig(level=logging.INFO)
     adapter=None
     if args.generator=='unisharp':
         from generators.unisharp.runner import UniSharp
         adapter=UniSharp(args.unisharp_root,args.checkpoint,args.accept_unisharp_noncommercial)
-    engine=Engine(args.generator,args.cache,args.fixture,args.idle_seconds,args.mock_delay,adapter)
+    engine=Engine(args.generator,args.cache,idle_seconds=args.idle_seconds,unisharp=adapter)
     import uvicorn
-    uvicorn.run(create_app(engine,os.environ.get('GS_GENERATOR_KEY','')),host=args.host,port=args.port or (8102 if args.generator in ('unisharp','mock-scene') else 8101),workers=1,limit_concurrency=16,proxy_headers=False)
+    uvicorn.run(create_app(engine,os.environ.get('GS_GENERATOR_KEY','')),host=args.host,port=args.port or (8102 if args.generator=='unisharp' else 8101),workers=1,limit_concurrency=16,proxy_headers=False)

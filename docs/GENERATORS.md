@@ -12,42 +12,18 @@ Stop previous dev2/dev3 pull workers and the CPU server before upgrading to prev
 
 Use the same virtual environment, install the updated requirements (`httpx` is now a runtime dependency), then run normally. No GPU or generator configuration needed. `docker compose up -d --build server` is the separate CPU-only deployment candidate. Existing content import/search/download works without generation services. Do not change the Compose project name or data volume when upgrading.
 
-## CPU-only test (native)
+## CPU-only tests (native)
 
-From repository root, keep the production catalogue separate. Stop the previous test server if it uses port 8001.
+Mock generation is test-only. The public Hub startup and generator CLI cannot enable it.
+Run the isolated tests (including local HTTP fixtures) without GPU or real AI services:
 
 ```sh
-source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
-make test PYTHON=python
-set -a; source .env; set +a
-GS_ENABLE_MOCK=1 GS_DATA_DIR="$PWD/data-preview1" \
-  python -m uvicorn server.main:create_app --factory --host 127.0.0.1 --port 8001 --workers 1
+python -m pytest -q tests/test_jobs.py tests/test_generator_registry.py tests/test_transport.py
 ```
 
-In another terminal (same repository, no GPU needed), create a dedicated key once. Keep it private; don't reuse the catalogue key. You can use the same key for both mock endpoints in this isolated test only.
-
-```sh
-source .venv/bin/activate
-umask 077
-if [ ! -e .env.mock ]; then
-  (set -C; printf 'GS_GENERATOR_KEY=%s\n' \
-    "$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" > .env.mock)
-fi
-set -a; source .env.mock; set +a
-unset GS_API_KEY
-python -m generators.idol.worker serve --generator mock \
-  --port 8101 --fixture "$HOME/Downloads/train.spz"
-```
-
-For a separate Mock Scene service, open a third terminal, activate the CPU venv and export `.env.mock` the same way, then run:
-
-```sh
-python -m generators.idol.worker serve --generator mock-scene \
-  --port 8102 --fixture "$HOME/Downloads/train.spz"
-```
-
-Use any valid extension-free SPZ v4 as fixture instead of train. These services return existing geometry, not a reconstruction. In `http://127.0.0.1:8001/`, connect using `.env`'s administrator key, then Services: register name `Mock Object`, URL `http://127.0.0.1:8101`, key from `.env.mock`. For Mock Scene use port 8102. Models are discovered automatically. Use connection test. In Generate choose the service, upload an image, enter a name, submit. Scene input may be an opaque ordinary photo or 2:1 ERP panorama. Wait for Jobs completion; Contents displays `[MOCK]` in the correct collection. Add `--mock-delay 15` when starting the mock to exercise cancellation. Stop a service; existing contents remain accessible. Remote cleanup can take a few polling rounds before job-history deletion is allowed. The generated catalogue entry remains after history deletion. Don't expose the development server or mock fixtures publicly.
+For real generation register Idol, UniSHARP or GaussianArt. Old mock registrations, if any,
+can be removed from Services; existing catalogue data is not deleted automatically.
 
 ## Independent Idol service (GPU, manual recipe)
 

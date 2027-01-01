@@ -1,3 +1,9 @@
+# GaussianSplat-Hub v0.7.8-dev1
+
+Development on v0.7.7. Unsigned new content is the default; explicit signing remains available. Mock generation is restricted to tests; no production environment switch or generator CLI option. MCP only advertises real generators. HTTPS, API-key authentication, content validation and SHA-256 checks are unchanged. Existing catalogue data is not rewritten or deleted.
+
+---
+
 # GaussianSplat-Hub v0.7.7
 
 Based on published v0.7.6.

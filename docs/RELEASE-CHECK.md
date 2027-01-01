@@ -71,3 +71,10 @@ This creates an ordinary GitHub release, not a prerelease. It verifies the prepa
 - Verify omitted/true/false with and without Hub LLM for both text pipelines via REST and MCP. Confirm original/refined prompts and one LLM/image call where applicable. Test failure without silent fallback.
 - Verify both WebUI forms start checked, allow explicit OFF, preserve the choice across refresh/mode switching, and never send refinement for image uploads or GaussianArt. Test old clients explicitly sending false.
 - Update the Hub image only; preserve generators, data and settings. Real image and 3DGS quality require separate testing.
+
+
+## v0.7.8-dev1 operational simplification
+
+- Confirm normal startup ignores GS_ENABLE_MOCK, rejects fixture generators, and exposes only real generators to WebUI, REST and MCP. Isolated CPU tests still inject mock services directly.
+- Confirm /v1/info reports signing=false for a new default deployment, and uploaded/generated assets have signature=null with correct SHA-256. Existing .env files with GS_SIGNING=1 or auto must be set explicitly to 0 before recreating the Hub if unsigned operation is desired. Historical signed assets are not modified.
+- Confirm trusted HTTPS, authentication, actual provider generation and client retrieval on the deployment host; CPU tests alone are not production acceptance.

@@ -9,7 +9,7 @@ from typing import Literal
 from .client import HubClient, HubError, Settings, key, mcp_host_allowed, mcp_sdk_hosts
 
 Kind=Literal['scenes','objects']
-ImageModel=Literal['idol','unisharp','mock','mock-scene']
+ImageModel=Literal['idol','unisharp']
 TextModel=Literal['gaussianart-static','gaussianart-animated','gaussianart-circle-static','gaussianart-circle-animated']
 Quality=Literal['draft','standard','high','ultra']
 Style=Literal['lotus','summoning','celestial','oriental','cyber','alchemy']

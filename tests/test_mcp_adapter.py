@@ -148,3 +148,13 @@ def test_mcp_authorities_and_url():
     assert mcp_url('https://michael:37750/mcp') and mcp_url('https://[2001:db8::1]:443/mcp')
     for url in ('http://michael:37750/mcp','https://user@host/mcp','https://host/mcp?','https://host/mcp#','https://host/mcp/','https://host:0/mcp'):
         with pytest.raises(HubError):mcp_url(url)
+
+
+@pytest.mark.parametrize('model',['mock','mock-scene'])
+def test_mock_not_exposed_for_mcp_generation(model):
+    from hub_mcp.client import IMAGE_MODELS
+    from hub_mcp.service import ImageModel
+    from typing import get_args
+    assert model not in IMAGE_MODELS and model not in get_args(ImageModel)
+    c=client(lambda req:pytest.fail('network access'),True)
+    with pytest.raises(HubError):c.submit_image(ID,model,'object','eA==')

@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.7
+# GaussianSplat-Hub v0.7.8-dev1
 
-TLS now uses existing host certificates and CA trust; new catalogues can run without a signing key. Existing signing settings and signed content remain intact. Generator discovery remains persistent, and REST API v1 is unchanged. MCP uses the same verified HTTPS endpoint and API key (`GS_API_KEY`) as REST, with an explicit Host allowlist. For upgrades use the reviewed v0.7.7 manager and preserve the running configuration and signing setting. See [TLS and key management](docs/TLS.md), [API](docs/API.md) and [release checks](docs/RELEASE-CHECK.md).
+Development: new content is unsigned by default (`GS_SIGNING=0`); use trusted HTTPS and SHA-256 verification. Mock generators are test-only and cannot be enabled through normal startup or the generator CLI. Existing keys and catalogue data are not deleted.
 
 [日本語](README.ja.md) | [REST API](docs/API.md) | [MCP](docs/MCP.md) | [Deployment](docs/DEPLOYMENT.md)
 
@@ -57,7 +57,7 @@ The first build includes the Viewer and official SPZ encoder. No GPU is required
 
 Loopback is the default bind. For a remote host, use an SSH tunnel such as `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open the same local URL. Restrict ingress and use trusted HTTPS for network access; do not expose bearer keys over untrusted HTTP.
 
-For LAN/VPN use, prefer verified HTTPS using your existing CA. Caddy (recommended) or Nginx terminates TLS outside the Hub using the host certificate/key. Bind the HTTP backend to loopback. The optional Compose CA overlay mounts only the host trust bundle read-only. New installations use `GS_SIGNING=auto` (unsigned without a key). Keep signing enabled for Unity clients at GS-DotNet v0.2.6; StereoKit supports optional signatures. See [TLS setup and migration](docs/TLS.md).
+For LAN/VPN use, prefer verified HTTPS using your existing CA. Caddy (recommended) or Nginx terminates TLS outside the Hub using the host certificate/key. Bind the HTTP backend to loopback. The optional Compose CA overlay mounts only the host trust bundle read-only. New installations use `GS_SIGNING=0` (new content is unsigned). On an existing installation set `GS_SIGNING=0` explicitly in `.env` and recreate the Hub after finishing active jobs. See [TLS setup and migration](docs/TLS.md).
 
 ## 2. Generate content (optional)
 

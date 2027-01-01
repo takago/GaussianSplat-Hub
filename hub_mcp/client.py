@@ -14,7 +14,7 @@ import httpx
 MAX_IMAGE=2*1024**2  # MCP message cap, not Hub's REST image limit
 MAX_JSON=2*1024**2
 COLLECTIONS=('scenes','objects')
-IMAGE_MODELS=('idol','unisharp','mock','mock-scene')
+IMAGE_MODELS=('idol','unisharp')
 TEXT_MODELS=('gaussianart-static','gaussianart-animated','gaussianart-circle-static','gaussianart-circle-animated')
 
 from .transport import HubError, mcp_authority, mcp_hosts, mcp_host_allowed, mcp_sdk_hosts, mcp_url
@@ -172,7 +172,7 @@ class HubClient:
     def submit_image(self,service_id,model,name,encoded,**params):
         self.require_write()
         if model not in IMAGE_MODELS:raise HubError('Expected an image model.')
-        allowed={'projection'} if model in ('unisharp','mock-scene') else {'gaussians','seed','background','margin'}
+        allowed={'projection'} if model=='unisharp' else {'gaussians','seed','background','margin'}
         fields={k:v for k,v in params.items() if v is not None}
         if set(fields)-allowed:raise HubError('Parameters do not apply to the selected image model.')
         return self.request('POST','/v1/jobs',data={'name':name_field(name),'service_id':uid(service_id),'model':model,**fields},files={'image':('input.image',image_bytes(encoded),'application/octet-stream')})

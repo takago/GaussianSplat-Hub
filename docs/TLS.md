@@ -6,13 +6,13 @@ The Hub does not issue, renew, or install certificates. Use the host/organizatio
 
 | `GS_SIGNING` | Behaviour |
 | --- | --- |
-| `auto` (default for new installations) | Unsigned on an empty/keyless catalogue; preserve signing when a legacy signing key or signed record exists. A missing key for signed records is an error. |
-| `0` | New content unsigned; do not generate a key. Retain existing key and signed records; their public key remains available for verification. Signed record edits still require signing to be enabled. |
+| `auto` (explicit opt-in only) | Unsigned on an empty/keyless catalogue; preserve signing when a legacy signing key or signed record exists. A missing key for signed records is an error. |
+| `0` (default) | New content unsigned; do not generate a key. Retain existing key and signed records; their public key remains available for verification. Signed record edits still require signing to be enabled. |
 | `1` | Enable ES256 using the existing `/data/signing-key.pem`, creating a separate P-256 key only when enabled and there are no old signed records. |
 
 `GET /v1/info.signing` indicates whether new content is signed. `kid` is nullable and may remain present for historical signed records when signing is off. `/v1/signing-key` returns 404 only when no public key is available. Unsigned envelopes contain `signature: null`. No change to the REST paths, asset hashes, size/format checks or access key. Signing failures are errors; never publish an unsigned substitute. Keep the old signing key and backup; do not reuse the TLS key or delete old signed records to switch modes.
 
-既存の `.env` の `GS_SIGNING=1` は維持されます．新規環境では `auto` が既定で，署名鍵なしに起動できます．明示的な `0` は今後の登録・生成のみ未署名にします．過去の署名を削除しません．過去の署名付き作品を編集する際は署名を有効にしてください．既存の署名鍵を削除しないでください．
+既存の `.env` の `GS_SIGNING=1` は維持されます．新規環境では `0` が既定で，署名鍵なしに起動できます．明示的な `0` は今後の登録・生成のみ未署名にします．過去の署名を削除しません．過去の署名付き作品を編集する際は署名を有効にしてください．既存の署名鍵を削除しないでください．
 
 ## 1. External TLS termination (Caddy recommended) / TLS終端
 

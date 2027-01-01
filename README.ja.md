@@ -1,6 +1,6 @@
-# GaussianSplat-Hub v0.7.7
+# GaussianSplat-Hub v0.7.8-dev1
 
-既存のホスト証明書・CAをTLS通信に利用でき，新規環境ではコンテンツ署名鍵なしで運用できます．既存の署名設定と署名付き作品は維持します．生成モデル情報の永続化とREST API v1も維持します．MCPもRESTと同じHTTPSとAPIキー（`GS_API_KEY`）を使用し，正規ホストを明示して許可します．更新時は既存の稼働設定と署名設定を維持し，レビュー済みv0.7.7の管理スクリプトを使用してください．[TLS・鍵管理](docs/TLS.md)，[API仕様](docs/API.md)，[リリース試験](docs/RELEASE-CHECK.md)を参照してください．
+開発版：新規コンテンツは既定で未署名（`GS_SIGNING=0`）とし，信頼済みHTTPSとSHA-256検証を利用します．mock生成は自動テスト専用とし，通常起動・生成CLIから有効化できません．既存の鍵・作品データは削除しません．
 
 [English](README.md) | [API仕様](docs/API.md) | [MCP](docs/MCP.md) | [導入・運用](docs/DEPLOYMENT.md)
 
@@ -57,7 +57,7 @@ bash manage.sh status
 
 サーバが別ホストならSSHトンネルを利用できます．例えば `ssh -N -L 8000:127.0.0.1:8000 USER@HOST` をクライアント側で実行し，同じURLを開きます．既定の公開先はlocalhostです．ネットワーク公開にはアクセス制限と信頼できるHTTPSを使用してください．
 
-LAN・VPN運用でも信頼できるHTTPSを推奨します．Caddy（推奨）やNginxでTLS終端を行い，HubはループバックのHTTPで動作させます．TLS秘密鍵はHubに渡しません．外部サービス接続用のCAバンドルのみ任意のComposeオーバーレイで読み取り専用マウントできます．新規環境は `GS_SIGNING=auto`（鍵なしなら未署名）です．GS-DotNet v0.2.6のUnity版を利用する既存環境では署名を有効のまま維持してください．詳細は[TLS設定と移行手順](docs/TLS.md)をご覧ください．
+LAN・VPN運用でも信頼できるHTTPSを推奨します．Caddy（推奨）やNginxでTLS終端を行い，HubはループバックのHTTPで動作させます．TLS秘密鍵はHubに渡しません．外部サービス接続用のCAバンドルのみ任意のComposeオーバーレイで読み取り専用マウントできます．新規環境は `GS_SIGNING=0`（新規作品は未署名）です．既存環境では `.env` を明示的に `GS_SIGNING=0` に設定し，実行中のジョブが完了してからHubを再作成してください．詳細は[TLS設定と移行手順](docs/TLS.md)をご覧ください．
 
 ## 2．作品を生成する（任意）
 
